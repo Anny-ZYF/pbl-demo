@@ -246,6 +246,29 @@ public interface TeachingMapper {
             """)
     int assignmentPublishedScoreCount(long assignmentId);
 
+    // 学生是否保存过分工。此时只能改分支元信息，不能增删评分项（workload_item 通过 part id 关联）。
+    @Select("SELECT COUNT(*) FROM workload_set WHERE assignment_id=#{assignmentId}")
+    int assignmentWorkloadCount(long assignmentId);
+
+    // 是否已产生评分（模型评分运行/评分结果/教师手评）。此时评价分支全部锁定。
+    @Select("""
+            SELECT (SELECT COUNT(*) FROM scoring_run WHERE assignment_id=#{assignmentId})
+                 + (SELECT COUNT(*) FROM score_result r JOIN scoring_run sr ON sr.id=r.scoring_run_id
+                    WHERE sr.assignment_id=#{assignmentId})
+                 + (SELECT COUNT(*) FROM submission WHERE assignment_id=#{assignmentId}
+                    AND teacher_score IS NOT NULL)
+            """)
+    int assignmentScoredCount(long assignmentId);
+
+    @Update("""
+            UPDATE assignment_parts SET part_name=#{name},part_description=#{description},
+              weight=#{weight},sort_order=#{sortOrder},update_time=CURRENT_TIMESTAMP
+            WHERE id=#{partId} AND assignment_id=#{assignmentId}
+            """)
+    int updateAssignmentPart(@Param("assignmentId") long assignmentId, @Param("partId") long partId,
+                             @Param("name") String name, @Param("description") String description,
+                             @Param("weight") double weight, @Param("sortOrder") int sortOrder);
+
     @Select("SELECT deadline FROM assignment WHERE id=#{assignmentId} AND teacher_id=#{teacherId}")
     LocalDateTime assignmentDeadlineForTeacher(@Param("assignmentId") long assignmentId,
                                                @Param("teacherId") long teacherId);

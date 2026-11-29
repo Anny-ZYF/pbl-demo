@@ -15,9 +15,10 @@ export function fromDateTimeLocal(value) {
 
 export function normalizeParts(parts) {
   if (!Array.isArray(parts) || !parts.length) {
-    return [{ name: '', description: '', weightPercent: 0 }]
+    return [{ id: null, name: '', description: '', weightPercent: 0 }]
   }
   return parts.map((part) => ({
+    id: part?.id ?? null,
     name: String(part?.name ?? ''),
     description: String(part?.description ?? ''),
     weightPercent: Math.round(Number(part?.weight ?? 0) * 10000) / 100
@@ -32,6 +33,7 @@ export function buildAssignmentPayload(form) {
     standardGroupSize: Number(form.standardGroupSize),
     totalScore: Number(form.totalScore),
     branches: (form.branches ?? []).map((branch) => ({
+      id: branch.id ?? null,
       name: String(branch.name ?? '').trim(),
       description: branch.description ?? '',
       weight: Number(branch.weightPercent ?? 0) / 100

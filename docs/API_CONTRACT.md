@@ -441,6 +441,7 @@ CSV 导入要求 UTF-8、`.csv`、不超过 2 MB、最多 5000 条数据。导�
 ```json
 {
   "partsLocked": false,
+  "partsStructureLocked": false,
   "scorePublished": false,
   "parts": [
     {"id": 11, "name": "资料检索", "description": "证据检索", "weight": 0.3, "sortOrder": 1}
@@ -448,16 +449,24 @@ CSV 导入要求 UTF-8、`.csv`、不超过 2 MB、最多 5000 条数据。导�
 }
 ```
 
-`partsLocked` 表示作业已有团队、工作量、提交或评分运行记录；`scorePublished` 表示已有发布的成绩。前端据此禁用对应控件，服务端也会独立校验，不信任前端。
+编辑权限按下游数据深度分三档（前端据此禁用控件，服务端独立校验，不信任前端）：
 
-`PUT` 使用 `AssignmentUpdateRequest`，字段与 `AssignmentCreateRequest` 相同（`branches` 为完整列表而非增量）。约束：
+| 状态 | 判定 | 可编辑 |
+| --- | --- | --- |
+| 仅组队 | 无工作量、无评分 | 分支名称/说明/权重、增删分支、`standardGroupSize`、`totalScore` 全部可用 |
+| 已有分工 | `workload_set` 有记录 | 分支名称/说明/权重、`standardGroupSize`、`totalScore` 可用；**增删分支锁定** |
+| 已评分/已发布 | `scoring_run`、`score_result`、`submission.teacher_score` 或已发布成绩任一存在 | 评价分支、`standardGroupSize`、`totalScore` 全部锁定 |
+
+`partsStructureLocked` 表示已有分工、仅锁定增删分支；`partsLocked` 表示已评分或已发布、全锁；`scorePublished` 表示已有发布的成绩。组队本身不再锁定任何字段。
+
+`PUT` 使用 `AssignmentUpdateRequest`，字段与 `AssignmentCreateRequest` 相同（`branches` 为完整列表而非增量，`branches[].id` 为已有评分项的 id）。约束：
 
 - 作业必须属于当前教师且未归档；否则分别返回 404 / 409。
 - 权重总和与分支名唯一性规则和创建一致。
-- `partsLocked=true` 时，评价分支（名称、权重、数量）与 `standardGroupSize` 必须与库中现有值一致，否则 409；此时服务端不会重写 `assignment_parts`，避免破坏 W/Q 矩阵与已算出的贡献。
-- `scorePublished=true` 时 `totalScore` 不得修改，否则 409。
+- `partsStructureLocked=true` 时，`branches` 的 id 集合必须与库中一致（不得增删），否则 409；名称、说明、权重按 id 原地更新，不重写 `assignment_parts`，避免 `workload_item.assignment_part_id` 失效。
+- `partsLocked=true` 时，`branches` 的 id、名称、说明、权重与 `standardGroupSize`、`totalScore` 必须与库中一致，否则 409；服务端不重写 `assignment_parts`。
 - 截止时间可原样保留（即使已过期）；一旦改为其他值，必须晚于当前时间，否则 400。
-- 成功后写入 `ASSIGNMENT_UPDATED` 审计，记录 `courseId`、`partsLocked` 和分支数。
+- 成功后写入 `ASSIGNMENT_UPDATED` 审计，记录 `courseId`、`partsLocked`、`partsStructureLocked` 和分支数。
 
 `DELETE` 是**归档而非物理删除**：把 `assignment.status` 置为 `ARCHIVED`，写入 `ASSIGNMENT_ARCHIVED` 审计，不改动任何提交、团队、评分、快照或审计记录。理由是多张下游表对 `assignment` 使用 `ON DELETE RESTRICT`，且已发布评分与审计只追加。归档后：教师作业列表不再返回；学生端作业列表/详情只认 `PUBLISHED`/`CLOSED`，因此不可见；已发布成绩仍通过 `score_result.status='PUBLISHED'` 查询得到，可继续追溯。学生成绩页提供申诉入口，不依赖作业详情页，归档作业后仍可申诉。重复删除或编辑已归档作业返回 409。
 

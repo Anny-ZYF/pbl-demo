@@ -11,10 +11,12 @@
       </div>
 
       <p v-if="archived" class="ad-notice ad-notice--warn">该作业已归档，不能编辑或再次删除。</p>
-      <p v-else-if="partsLocked" class="ad-notice">
-        该作业已有团队、工作量、提交或评分记录，评价分支与标准团队人数已锁定；其余信息仍可修改。
+      <p v-else-if="partsLocked" class="ad-notice ad-notice--warn">
+        该作业已评分或成绩已发布，评价分支、标准团队人数与作业总分已锁定；其余信息仍可修改。
       </p>
-      <p v-if="scorePublished" class="ad-notice">成绩已发布，作业总分不可修改。</p>
+      <p v-else-if="partsStructureLocked" class="ad-notice">
+        已有学生填写分工，可修改评价分支的名称、说明和权重，但不能增删评价分支。
+      </p>
       <div v-if="errorMessage" class="ad-error">{{ errorMessage }}</div>
 
       <div class="ad-grid">
@@ -41,7 +43,7 @@
         </label>
         <label>
           <span>作业总分</span>
-          <input v-model.number="form.totalScore" type="number" min="1" max="100" :disabled="readonly || scorePublished" />
+          <input v-model.number="form.totalScore" type="number" min="1" max="100" :disabled="readonly || partsLocked" />
         </label>
       </div>
 
@@ -64,11 +66,11 @@
             v-if="form.branches.length > 1"
             type="button"
             class="ad-remove"
-            :disabled="readonly || partsLocked"
+            :disabled="readonly || partsLocked || partsStructureLocked"
             @click="form.branches.splice(index, 1)"
           >删除</button>
         </div>
-        <button type="button" class="ad-add" :disabled="readonly || partsLocked" @click="addBranch">
+        <button type="button" class="ad-add" :disabled="readonly || partsLocked || partsStructureLocked" @click="addBranch">
           ＋ 添加评价分支
         </button>
         <p class="ad-hint">{{ validation.valid ? '权重配置正确' : validation.message }}</p>
@@ -78,14 +80,16 @@
     <div v-else-if="errorMessage" class="ad-error">{{ errorMessage }}</div>
 
     <template #footer>
-      <button type="button" class="ad-danger" :disabled="!detail || readonly || deleting || saving" @click="remove">
-        {{ deleting ? '删除中…' : '删除作业' }}
-      </button>
-      <span class="ad-spacer" />
-      <button type="button" class="ad-cancel" @click="visible = false">取消</button>
-      <button type="button" class="ad-primary" :disabled="!canSave" @click="save">
-        {{ saving ? '保存中…' : '保存修改' }}
-      </button>
+      <div class="ad-footer">
+        <button type="button" class="ad-danger" :disabled="!detail || readonly || deleting || saving" @click="remove">
+          {{ deleting ? '删除中…' : '删除作业' }}
+        </button>
+        <span class="ad-spacer" />
+        <button type="button" class="ad-cancel" @click="visible = false">取消</button>
+        <button type="button" class="ad-primary" :disabled="!canSave" @click="save">
+          {{ saving ? '保存中…' : '保存修改' }}
+        </button>
+      </div>
     </template>
   </el-dialog>
 </template>
@@ -125,6 +129,7 @@ const statusLabel = computed(() => statusText[detail.value?.status] || detail.va
 const archived = computed(() => detail.value?.status === 'ARCHIVED')
 const readonly = computed(() => archived.value)
 const partsLocked = computed(() => Boolean(detail.value?.partsLocked))
+const partsStructureLocked = computed(() => Boolean(detail.value?.partsStructureLocked))
 const scorePublished = computed(() => Boolean(detail.value?.scorePublished))
 const validation = computed(() => validateAssignmentForm(form.value))
 const weightMismatch = computed(() => Math.abs(validation.value.weightTotal - 100) > 0.001)
@@ -233,6 +238,7 @@ watch(() => props.modelValue, (open) => {
 .ad-add{padding:8px 12px;border:1px dashed #aac5dc;border-radius:6px;color:#356798;background:#f8fbfd;font-size:12px;cursor:pointer}
 .ad-add:disabled{color:#a5b1bf;background:#f5f7f9;cursor:not-allowed}
 .ad-hint{margin:12px 0 0;color:#8a98a8;font-size:12px}
+.ad-footer{display:flex;align-items:center;gap:10px}
 .ad-spacer{flex:1}
 .ad-danger,.ad-cancel,.ad-primary{padding:9px 18px;border-radius:6px;font-size:13px;cursor:pointer}
 .ad-danger{border:1px solid #eecbc6;color:#a5362c;background:#fff}

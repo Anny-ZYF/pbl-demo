@@ -175,10 +175,16 @@ public class TeachingService {
                 "作业不存在或不属于当前教师");
         Map<String, Object> detail = mapper.teacherAssignmentDetail(assignmentId, teacher.id());
         require(detail != null, HttpStatus.NOT_FOUND, "作业不存在或不属于当前教师");
+        int publishedCount = mapper.assignmentPublishedScoreCount(assignmentId);
+        int scoredCount = mapper.assignmentScoredCount(assignmentId);
+        boolean fullyLocked = scoredCount > 0 || publishedCount > 0;
+        boolean structureLocked = !fullyLocked && mapper.assignmentWorkloadCount(assignmentId) > 0;
         Map<String, Object> response = new LinkedHashMap<>(detail);
         response.put("parts", mapper.assignmentParts(assignmentId));
-        response.put("partsLocked", mapper.assignmentDependencyCount(assignmentId) > 0);
-        response.put("scorePublished", mapper.assignmentPublishedScoreCount(assignmentId) > 0);
+        // partsLocked 保留旧字段语义：已评分/已发布时评价分支与标准人数、总分全部锁定
+        response.put("partsLocked", fullyLocked);
+        response.put("partsStructureLocked", structureLocked);
+        response.put("scorePublished", publishedCount > 0);
         return response;
     }
 
@@ -191,19 +197,25 @@ public class TeachingService {
                 HttpStatus.CONFLICT, "作业已归档，不能修改");
         validateBranches(request.branches());
 
-        // W/Q 矩阵、标准人数和总分都参与已算出的贡献与成绩，一旦产生下游数据就不能改
-        boolean partsLocked = mapper.assignmentDependencyCount(assignmentId) > 0;
-        if (partsLocked) {
-            require(branchesUnchanged(mapper.assignmentParts(assignmentId), request.branches()),
-                    HttpStatus.CONFLICT, "作业已有团队、工作量、提交或评分记录，不能修改评价分支");
+        int publishedCount = mapper.assignmentPublishedScoreCount(assignmentId);
+        int scoredCount = mapper.assignmentScoredCount(assignmentId);
+        boolean fullyLocked = scoredCount > 0 || publishedCount > 0;
+        boolean structureLocked = !fullyLocked && mapper.assignmentWorkloadCount(assignmentId) > 0;
+        List<Map<String, Object>> existingParts = mapper.assignmentParts(assignmentId);
+
+        if (fullyLocked) {
+            require(branchIdsUnchanged(existingParts, request.branches(), true), HttpStatus.CONFLICT,
+                    "作业已评分或成绩已发布，不能修改评价分支");
             require(current.get("standardGroupSize") instanceof Number number
                             && number.intValue() == request.standardGroupSize(),
-                    HttpStatus.CONFLICT, "作业已有团队、工作量、提交或评分记录，不能修改标准团队人数");
-        }
-        if (mapper.assignmentPublishedScoreCount(assignmentId) > 0) {
+                    HttpStatus.CONFLICT, "作业已评分或成绩已发布，不能修改标准团队人数");
             require(current.get("totalScore") instanceof Number number
                             && Math.abs(number.doubleValue() - request.totalScore()) <= EPSILON,
-                    HttpStatus.CONFLICT, "成绩已发布，不能修改作业总分");
+                    HttpStatus.CONFLICT, "作业已评分或成绩已发布，不能修改作业总分");
+        } else if (structureLocked) {
+            // 学生已填分工：workload_item 通过 part id 关联，只允许原地改名称/说明/权重。
+            require(branchIdsUnchanged(existingParts, request.branches(), false), HttpStatus.CONFLICT,
+                    "已有学生填写分工，不能增删评价分支");
         }
 
         LocalDateTime existingDeadline = mapper.assignmentDeadlineForTeacher(assignmentId, teacher.id());
@@ -216,18 +228,34 @@ public class TeachingService {
 
         require(mapper.updateAssignment(assignmentId, teacher.id(), request) == 1,
                 HttpStatus.CONFLICT, "作业不存在或不属于当前教师");
-        if (!partsLocked) {
-            mapper.deleteAssignmentParts(assignmentId);
-            for (int i = 0; i < request.branches().size(); i++) {
-                var branch = request.branches().get(i);
-                mapper.insertAssignmentPart(assignmentId, branch.name().trim(), branch.description(),
-                        branch.weight(), i + 1);
+        if (!fullyLocked) {
+            if (structureLocked) {
+                Map<Long, Map<String, Object>> byId = new LinkedHashMap<>();
+                for (Map<String, Object> part : existingParts) {
+                    Object raw = part.get("id");
+                    if (raw instanceof Number number) byId.put(number.longValue(), part);
+                }
+                for (var branch : request.branches()) {
+                    Map<String, Object> part = byId.get(branch.id());
+                    Object sortOrder = part == null ? null : part.get("sortOrder");
+                    mapper.updateAssignmentPart(assignmentId, branch.id(), branch.name().trim(),
+                            branch.description(), branch.weight(),
+                            sortOrder instanceof Number number ? number.intValue() : 0);
+                }
+            } else {
+                mapper.deleteAssignmentParts(assignmentId);
+                for (int i = 0; i < request.branches().size(); i++) {
+                    var branch = request.branches().get(i);
+                    mapper.insertAssignmentPart(assignmentId, branch.name().trim(), branch.description(),
+                            branch.weight(), i + 1);
+                }
             }
         }
         Object courseId = current.get("courseId");
         auditService.record(teacher, "ASSIGNMENT_UPDATED", "ASSIGNMENT", assignmentId, Map.of(
                 "courseId", courseId == null ? "" : courseId,
-                "partsLocked", partsLocked,
+                "partsLocked", fullyLocked,
+                "partsStructureLocked", structureLocked,
                 "branchCount", request.branches().size()));
     }
 
@@ -248,20 +276,38 @@ public class TeachingService {
                         "groupCount", groupCount, "submissionCount", submissionCount));
     }
 
-    private boolean branchesUnchanged(List<Map<String, Object>> existing,
-                                      List<AssignmentCreateRequest.BranchRequest> requested) {
+    /**
+     * 校验请求中的评价分支与已有分支一一对应。有下游数据时分支 id 必须原样带回，
+     * compareFields=true 时连名称、说明、权重也必须一致（已评分场景）。
+     */
+    private boolean branchIdsUnchanged(List<Map<String, Object>> existing,
+                                       List<AssignmentCreateRequest.BranchRequest> requested,
+                                       boolean compareFields) {
         if (existing.size() != requested.size()) return false;
-        Map<String, Double> existingWeights = new LinkedHashMap<>();
+        Map<Long, Map<String, Object>> byId = new LinkedHashMap<>();
         for (Map<String, Object> part : existing) {
-            Object weight = part.get("weight");
-            existingWeights.put(String.valueOf(part.get("name")).trim().toLowerCase(),
-                    weight instanceof Number number ? number.doubleValue() : 0.0);
+            Object raw = part.get("id");
+            if (raw instanceof Number number) byId.put(number.longValue(), part);
         }
+        if (byId.size() != existing.size()) return false;
+        LinkedHashSet<Long> seen = new LinkedHashSet<>();
         for (AssignmentCreateRequest.BranchRequest branch : requested) {
-            Double value = existingWeights.get(branch.name().trim().toLowerCase());
-            if (value == null || Math.abs(value - branch.weight()) > EPSILON) return false;
+            if (branch.id() == null) return false;
+            Map<String, Object> part = byId.get(branch.id());
+            if (part == null || !seen.add(branch.id())) return false;
+            if (!compareFields) continue;
+            Object weight = part.get("weight");
+            if (!partName(part.get("name")).equals(partName(branch.name()))
+                    || !partName(part.get("description")).equals(partName(branch.description()))
+                    || !(weight instanceof Number number) || Math.abs(number.doubleValue() - branch.weight()) > EPSILON) {
+                return false;
+            }
         }
         return true;
+    }
+
+    private static String partName(Object value) {
+        return value == null ? "" : String.valueOf(value).trim();
     }
 
     @Transactional
