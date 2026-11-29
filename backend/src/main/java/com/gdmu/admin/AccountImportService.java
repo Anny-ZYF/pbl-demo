@@ -5,6 +5,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gdmu.audit.AuditService;
 import com.gdmu.common.BusinessException;
 import com.gdmu.security.UserPrincipal;
+import org.apache.poi.ss.usermodel.DataFormatter;
+import org.apache.poi.ss.usermodel.FormulaEvaluator;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -18,11 +24,11 @@ import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.HexFormat;
 import java.util.UUID;
 
 @Service
@@ -30,8 +36,10 @@ public class AccountImportService {
     // 表头既认中文（当前模板）也认英文（历史文件），列顺序不限。
     private static final Map<String, String> COLUMNS = columnAliases();
     private static final Map<String, String> COLUMN_LABELS = columnLabels();
-    // 角色由导入入口的「学生 / 教师」选择决定，CSV 里不再要求 role 列。
+    // 角色由导入入口的「学生 / 教师」选择决定，文件里不再要求 role 列。
     private static final List<String> REQUIRED_COLUMNS = List.of("name", "username", "department");
+    private static final int MAX_FILE_BYTES = 2 * 1024 * 1024;
+    private static final int MAX_ROWS = 5000;
     private final AdminService adminService;
     private final AuditService auditService;
     private final AdminMapper mapper;
@@ -45,20 +53,27 @@ public class AccountImportService {
         this.objectMapper = objectMapper;
     }
 
+    /** 兼容旧调用：CSV 与 XLSX 现在走同一套导入流程。 */
     public ImportReport importCsv(UserPrincipal admin, MultipartFile file) {
-        return importCsv(admin, file, null);
+        return importAccounts(admin, file, null);
+    }
+
+    public ImportReport importCsv(UserPrincipal admin, MultipartFile file, String roleHint) {
+        return importAccounts(admin, file, roleHint);
     }
 
     /**
-     * @param roleHint 导入入口已选定「学生 / 教师」时传进来的角色；老文件若仍带 role 列且填了值，
+     * @param roleHint 导入入口已选定「学生 / 教师」时传进来的角色；文件若仍带 role 列且填了值，
      *                 以行内值为准，避免同一份文件两种来源打架。
      */
-    public ImportReport importCsv(UserPrincipal admin, MultipartFile file, String roleHint) {
+    public ImportReport importAccounts(UserPrincipal admin, MultipartFile file, String roleHint) {
         String filename = file.getOriginalFilename();
-        if (file.isEmpty() || filename == null || !filename.toLowerCase().endsWith(".csv")) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST, "请选择 UTF-8 编码的 CSV 文件");
+        boolean csv = filename != null && filename.toLowerCase(Locale.ROOT).endsWith(".csv");
+        boolean xlsx = filename != null && filename.toLowerCase(Locale.ROOT).endsWith(".xlsx");
+        if (file.isEmpty() || (!csv && !xlsx)) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "请选择 UTF-8 编码的 CSV 或 XLSX 文件");
         }
-        if (file.getSize() > 2 * 1024 * 1024) {
+        if (file.getSize() > MAX_FILE_BYTES) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "账号导入文件不能超过2MB");
         }
         String batchNo = "IMPORT-" + UUID.randomUUID();
@@ -66,20 +81,14 @@ public class AccountImportService {
         List<Map<String, Object>> successes = new ArrayList<>();
         List<RowError> errors = new ArrayList<>();
         int total = 0;
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(file.getInputStream(), StandardCharsets.UTF_8))) {
-            String first = reader.readLine();
-            if (first == null) throw new BusinessException(HttpStatus.BAD_REQUEST, "CSV 文件为空");
-            if (first.startsWith("\uFEFF")) first = first.substring(1);
-            List<String> keys = readHeader(parseCsvLine(first));
-            String line;
-            int rowNumber = 1;
-            while ((line = reader.readLine()) != null) {
-                rowNumber++;
-                if (line.isBlank()) continue;
+        try {
+            TableData table = csv ? readCsvTable(file) : readXlsxTable(file);
+            List<String> keys = readHeader(table.headers());
+            for (TableRow row : table.rows()) {
                 total++;
-                if (total > 5000) throw new BusinessException(HttpStatus.BAD_REQUEST, "单次最多导入5000个账号");
+                if (total > MAX_ROWS) throw new BusinessException(HttpStatus.BAD_REQUEST, "单次最多导入5000个账号");
                 try {
-                    List<String> cells = parseCsvLine(line);
+                    List<String> cells = row.cells();
                     if (cells.size() > keys.size()) {
                         throw new IllegalArgumentException("列数多于表头（表头 " + keys.size() + " 列，本行 "
                                 + cells.size() + " 列）");
@@ -87,14 +96,14 @@ public class AccountImportService {
                     AccountCreateRequest request = accountRequest(toRow(keys, cells), roleHint);
                     successes.add(new LinkedHashMap<>(adminService.createAccount(admin, request)));
                 } catch (RuntimeException ex) {
-                    errors.add(new RowError(rowNumber, safeMessage(ex)));
+                    errors.add(new RowError(row.rowNumber(), safeMessage(ex)));
                 }
             }
         } catch (BusinessException ex) {
             failBatch(batchNo, total, successes.size(), errors, ex.getMessage());
             throw ex;
         } catch (IOException ex) {
-            String message = "CSV 文件读取失败";
+            String message = "账号导入文件读取失败";
             failBatch(batchNo, total, successes.size(), errors, message);
             throw new BusinessException(HttpStatus.BAD_REQUEST, message);
         }
@@ -103,6 +112,55 @@ public class AccountImportService {
         auditService.record(admin, "ACCOUNT_IMPORT_COMPLETED", "IMPORT_BATCH", batchNo,
                 Map.of("totalRows", total, "successRows", successes.size(), "failureRows", errors.size()));
         return new ImportReport(batchNo, total, successes.size(), errors.size(), successes, errors);
+    }
+
+    private TableData readCsvTable(MultipartFile file) throws IOException {
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(file.getInputStream(), StandardCharsets.UTF_8))) {
+            String first = reader.readLine();
+            if (first == null) throw new BusinessException(HttpStatus.BAD_REQUEST, "文件为空");
+            if (first.startsWith("\uFEFF")) first = first.substring(1);
+            List<String> headers = parseCsvLine(first);
+            List<TableRow> rows = new ArrayList<>();
+            String line;
+            int rowNumber = 1;
+            while ((line = reader.readLine()) != null) {
+                rowNumber++;
+                if (line.isBlank()) continue;
+                rows.add(new TableRow(rowNumber, parseCsvLine(line)));
+            }
+            return new TableData(headers, rows);
+        }
+    }
+
+    private TableData readXlsxTable(MultipartFile file) throws IOException {
+        try (Workbook workbook = WorkbookFactory.create(file.getInputStream())) {
+            Sheet sheet = workbook.getNumberOfSheets() > 0 ? workbook.getSheetAt(0) : null;
+            if (sheet == null) throw new BusinessException(HttpStatus.BAD_REQUEST, "XLSX 文件没有工作表");
+            Row headerRow = sheet.getRow(0);
+            if (headerRow == null) throw new BusinessException(HttpStatus.BAD_REQUEST, "XLSX 文件为空");
+            DataFormatter formatter = new DataFormatter(Locale.ROOT);
+            FormulaEvaluator evaluator = workbook.getCreationHelper().createFormulaEvaluator();
+            List<String> headers = readXlsxRow(headerRow, formatter, evaluator);
+            List<TableRow> rows = new ArrayList<>();
+            for (int i = 1; i <= sheet.getLastRowNum(); i++) {
+                Row row = sheet.getRow(i);
+                if (row == null) continue;
+                List<String> cells = readXlsxRow(row, formatter, evaluator);
+                if (cells.stream().allMatch(String::isBlank)) continue;
+                rows.add(new TableRow(i + 1, cells));
+            }
+            return new TableData(headers, rows);
+        }
+    }
+
+    private List<String> readXlsxRow(Row row, DataFormatter formatter, FormulaEvaluator evaluator) {
+        int last = Math.max(row.getLastCellNum(), 0);
+        List<String> cells = new ArrayList<>(last);
+        for (int i = 0; i < last; i++) {
+            var cell = row.getCell(i);
+            cells.add(cell == null ? "" : formatter.formatCellValue(cell, evaluator).trim());
+        }
+        return cells;
     }
 
     private void failBatch(String batchNo, int total, int success, List<RowError> errors, String message) {
@@ -147,14 +205,14 @@ public class AccountImportService {
                         + "；可用列：" + String.join("、", COLUMN_LABELS.values()));
             }
             if (keys.contains(key)) {
-                throw new BusinessException(HttpStatus.BAD_REQUEST, "CSV 表头存在重复列：" + label);
+                throw new BusinessException(HttpStatus.BAD_REQUEST, "表头存在重复列：" + label);
             }
             keys.add(key);
         }
         for (String required : REQUIRED_COLUMNS) {
             if (!keys.contains(required)) {
                 throw new BusinessException(HttpStatus.BAD_REQUEST,
-                        "CSV 表头缺少「" + COLUMN_LABELS.get(required) + "」列");
+                        "表头缺少「" + COLUMN_LABELS.get(required) + "」列");
             }
         }
         return keys;
@@ -288,6 +346,8 @@ public class AccountImportService {
         }
     }
 
+    private record TableData(List<String> headers, List<TableRow> rows) { }
+    private record TableRow(int rowNumber, List<String> cells) { }
     public record ImportReport(String batchNo, int totalRows, int successRows, int failureRows,
                                List<Map<String, Object>> createdAccounts, List<RowError> errors) { }
     public record RowError(int row, String message) { }

@@ -2,14 +2,23 @@ package com.gdmu.admin;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gdmu.audit.AuditService;
+import com.gdmu.common.BusinessException;
 import com.gdmu.security.Role;
 import com.gdmu.security.UserPrincipal;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
 
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
@@ -98,6 +107,58 @@ class AccountImportServiceTest {
         assertEquals("ROLE_TEACHER", request.role());
         assertEquals(null, request.majorId());
         assertEquals(null, request.classId());
+    }
+
+    private MockMultipartFile xlsx(String filename, String[] headers, Object[][] data) throws Exception {
+        try (Workbook workbook = new XSSFWorkbook()) {
+            Sheet sheet = workbook.createSheet("accounts");
+            Row header = sheet.createRow(0);
+            for (int i = 0; i < headers.length; i++) header.createCell(i).setCellValue(headers[i]);
+            for (int r = 0; r < data.length; r++) {
+                Row row = sheet.createRow(r + 1);
+                for (int c = 0; c < data[r].length; c++) {
+                    Object value = data[r][c];
+                    if (value == null) continue;
+                    if (value instanceof Number number) row.createCell(c).setCellValue(number.doubleValue());
+                    else row.createCell(c).setCellValue(String.valueOf(value));
+                }
+            }
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            workbook.write(out);
+            return new MockMultipartFile("file", filename,
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", out.toByteArray());
+        }
+    }
+
+    @Test
+    void xlsxImportUsesSameChineseHeadersAndSelectedRole() throws Exception {
+        MockMultipartFile file = xlsx("students.xlsx",
+                new String[]{"姓名", "账号", "学院", "专业", "班级", "年级", "初始密码"},
+                new Object[][]{{"表格学生", "2026100", "生物医学工程学院", "智能科学与技术", "24莞信科01班", 2026, ""}});
+        when(mapper.departmentIdByName("生物医学工程学院")).thenReturn(10L);
+        when(mapper.majorIdByName(10L, "智能科学与技术")).thenReturn(20L);
+        when(mapper.classIdByName(10L, "24莞信科01班")).thenReturn(30L);
+        when(adminService.createAccount(any(UserPrincipal.class), any(AccountCreateRequest.class))).thenReturn(Map.of());
+
+        AccountImportService.ImportReport report = service.importAccounts(admin, file, "ROLE_STUDENT");
+
+        assertEquals(1, report.successRows());
+        assertEquals(0, report.failureRows());
+        ArgumentCaptor<AccountCreateRequest> captor = ArgumentCaptor.forClass(AccountCreateRequest.class);
+        verify(adminService).createAccount(org.mockito.ArgumentMatchers.eq(admin), captor.capture());
+        AccountCreateRequest request = captor.getValue();
+        assertEquals("ROLE_STUDENT", request.role());
+        assertEquals("表格学生", request.displayName());
+        assertEquals("2026100", request.username());
+        assertEquals(2026, request.grade());
+    }
+
+    @Test
+    void xlsxImportReportsUnknownHeader() throws Exception {
+        MockMultipartFile file = xlsx("bad.xlsx", new String[]{"随意列"}, new Object[][]{{"x"}});
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> service.importAccounts(admin, file, "ROLE_STUDENT"));
+        assertEquals(HttpStatus.BAD_REQUEST, exception.status());
     }
 
     @Test

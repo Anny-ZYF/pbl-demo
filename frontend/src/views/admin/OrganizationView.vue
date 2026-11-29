@@ -290,13 +290,13 @@
             drag
             :auto-upload="false"
             :limit="1"
-            accept=".csv,text/csv"
+            accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             :on-change="handleImportChange"
             :on-exceed="handleImportExceed"
           >
             <el-icon class="el-icon--upload"><UploadFilled /></el-icon>
-            <div class="el-upload__text">将{{ importRoleLabel }} CSV 文件拖到此处，或<em>点击选择</em></div>
-            <template #tip><div class="el-upload__tip">选中文件后点击“开始导入”，系统会逐行返回结果。</div></template>
+            <div class="el-upload__text">将{{ importRoleLabel }} CSV 或 XLSX 文件拖到此处，或<em>点击选择</em></div>
+            <template #tip><div class="el-upload__tip">选中文件后点击“开始导入”，系统会逐行返回结果；XLSX 请按模板相同的中文表头填写。</div></template>
           </el-upload>
         </template>
         <el-empty v-else description="请先选择要导入学生账号还是教师账号" :image-size="72" />
@@ -432,7 +432,7 @@ const IMPORT_TEMPLATES = {
 const importTemplate = computed(() => IMPORT_TEMPLATES[importRole.value] || null)
 const importHeaderText = computed(() => importTemplate.value?.header || '请先选择账号类型')
 const importTemplateHint = computed(() => importTemplate.value
-  ? `${importTemplate.value.hint}导入类型已在上方选择，表格里不需要再写角色列。`
+  ? `${importTemplate.value.hint}导入类型已在上方选择，表格里不需要再写角色列；XLSX 文件也按同样的中文表头填写即可。`
   : '')
 const accountForm = reactive({
   role: 'ROLE_STUDENT',
@@ -751,9 +751,10 @@ function prepareAnotherImport() {
 function handleImportChange(uploadFile) {
   const file = uploadFile.raw
   if (!file) return
-  if (!file.name.toLowerCase().endsWith('.csv')) {
+  const lowerName = file.name.toLowerCase()
+  if (!lowerName.endsWith('.csv') && !lowerName.endsWith('.xlsx')) {
     importFileList.value = []
-    ElMessage.warning('请选择 CSV 文件')
+    ElMessage.warning('请选择 CSV 或 XLSX 文件')
     return
   }
   if (file.size > 2 * 1024 * 1024) {
@@ -763,7 +764,7 @@ function handleImportChange(uploadFile) {
 }
 
 function handleImportExceed() {
-  ElMessage.warning('单次只能选择一个 CSV 文件，请先移除当前文件')
+  ElMessage.warning('单次只能选择一个 CSV 或 XLSX 文件，请先移除当前文件')
 }
 
 function downloadImportTemplate() {
@@ -792,7 +793,7 @@ async function submitImport() {
   }
   const file = importFileList.value[0]?.raw
   if (!file) {
-    ElMessage.warning('请先选择 CSV 文件')
+    ElMessage.warning('请先选择 CSV 或 XLSX 文件')
     return
   }
 

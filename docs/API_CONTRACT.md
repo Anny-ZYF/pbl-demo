@@ -310,7 +310,7 @@ Authorization: Bearer <accessToken>
 {"role":"STUDENT","newPassword":"Reset2026Password"}
 ```
 
-CSV 导入要求 UTF-8、`.csv`、不超过 2 MB、最多 5000 条数据。导入角色由 multipart 表单字段 `role` 决定（`ROLE_STUDENT` / `ROLE_TEACHER`，也接受 `学生` / `教师`），**CSV 里不需要再写角色列**。表头用中文、列顺序不限，按表头名匹配：
+账号导入支持 UTF-8 `.csv` 与 `.xlsx`，不超过 2 MB、最多 5000 条数据；XLSX 读取第一个工作表，首行为表头，数字单元格（如年级）会转为文本。导入角色由 multipart 表单字段 `role` 决定（`ROLE_STUDENT` / `ROLE_TEACHER`，也接受 `学生` / `教师`），**文件里不需要再写角色列**。表头用中文、列顺序不限，按表头名匹配：
 
 ```text
 学生：姓名,账号,学院,专业,班级,年级,初始密码

@@ -71,7 +71,7 @@ import { useRoute } from 'vue-router'
 import { ElEmpty, ElIcon, ElMessage, ElMessageBox, ElOption, ElSelect } from 'element-plus'
 import { Search } from '@element-plus/icons-vue'
 import PaginationBar from '@/components/PaginationBar.vue'
-import { downloadCsv, safeFileName } from '@/utils/csv'
+import { downloadXlsx, safeFileName } from '@/utils/xlsx'
 import ScoreAppealsDialog from '@/components/teacher/ScoreAppealsDialog.vue'
 import { getAssignments, getCourses, getSubmissions, getTeacherScores, publishScoringRun } from '@/api/teacher'
 import { getErrorMessage } from '@/api/response'
@@ -197,7 +197,7 @@ const exportScores = () => {
     student.name,
     student.individualFinalScore
   ])
-  downloadCsv(`${safeFileName(selectedAssignment.value?.title, '作业成绩')}-成绩.csv`, headers, rows)
+  downloadXlsx(`${safeFileName(selectedAssignment.value?.title, '作业成绩')}-成绩.xlsx`, headers, rows)
 }
 
 const selectAssignment = async (id) => {

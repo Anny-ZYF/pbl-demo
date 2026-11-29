@@ -210,7 +210,7 @@ import { getErrorMessage } from '@/api/response'
 // import { attachmentDisplayName, downloadAuthenticatedFile } from '@/utils/downloadFile'
 import PaginationBar from '@/components/PaginationBar.vue'
 import { groupNumber } from '@/utils/groupSearch'
-import { dateStamp, downloadCsv, safeFileName } from '@/utils/csv'
+import { dateStamp, downloadXlsx, safeFileName } from '@/utils/xlsx'
 import { submissionGroupName, submissionTeamLabel } from '@/utils/submission'
 
 
@@ -476,7 +476,7 @@ const exportRoster = async (scope) => {
       return
     }
     const title = safeFileName(assignment.value?.title, '作业')
-    downloadCsv(`${title}-组队名单-${dateStamp()}.csv`, headers, rows)
+    downloadXlsx(`${title}-组队名单-${dateStamp()}.xlsx`, headers, rows)
     ElMessage.success(`已导出 ${rows.length} 条记录`)
   } catch (error) {
     ElMessage.error(getErrorMessage(error, '导出失败，请稍后重试'))

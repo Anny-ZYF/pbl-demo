@@ -55,7 +55,7 @@ public class AdminController {
             @AuthenticationPrincipal UserPrincipal admin,
             @RequestPart("file") org.springframework.web.multipart.MultipartFile file,
             @RequestParam(value = "role", required = false) String role) {
-        return ApiResponse.ok(importService.importCsv(admin, file, role));
+        return ApiResponse.ok(importService.importAccounts(admin, file, role));
     }
 
     @PutMapping("/accounts/{id}")
