@@ -1,78 +1,85 @@
 <template>
   <main class="login-page">
-    <section class="login-intro" aria-labelledby="system-title">
-      <div class="login-brand">
-        <span class="brand-mark brand-mark--large">GD</span>
-        <span>广东医科大学</span>
+    <header class="login-topbar">
+      <div class="login-topbar__brand">
+        <img :src="logoImage" alt="WiseCollab" />
       </div>
-      <div>
-        <p class="login-eyebrow">Cooperative Learning Assessment</p>
-        <h1 id="system-title">团队作业<br />差异化评分系统</h1>
-        <p class="login-description">围绕团队贡献量化、个体评分与全过程审计，为校园协作学习提供可信的数据支撑。</p>
-      </div>
-      <div class="login-principles" aria-label="系统能力">
-        <span>多维贡献量化</span>
-        <span>评分过程可追溯</span>
-        <span>角色权限隔离</span>
-      </div>
-    </section>
+      <span class="login-topbar__motto">协同 · 探索 · 共创</span>
+    </header>
 
-    <section class="login-panel">
-      <div class="login-card">
-        <div class="login-card__heading">
-          <span class="mobile-school">广东医科大学</span>
-          <h2>欢迎登录</h2>
-          <p>系统将根据账号角色进入对应工作台</p>
+    <div class="login-layout">
+      <section class="login-intro" aria-labelledby="system-title">
+        <div class="login-intro__copy">
+          <h1 id="system-title">WiseCollab</h1>
+          <h2>连接知识与协作，驱动教学新可能</h2>
+          <p class="login-description">以 PBL 为核心，打造融合教学、协作与智能的创新学习平台</p>
+          <ul class="login-features" aria-label="平台能力">
+            <li><span class="login-feature__icon"><Reading /></span><span><strong>PBL 教学</strong><small>项目驱动学习</small></span></li>
+            <li><span class="login-feature__icon"><UserFilled /></span><span><strong>协同共创</strong><small>高效团队协作</small></span></li>
+            <li><span class="login-feature__icon"><FolderOpened /></span><span><strong>资源共享</strong><small>海量教学资源</small></span></li>
+            <li><span class="login-feature__icon"><MagicStick /></span><span><strong>智能助手</strong><small>AI 助力教学</small></span></li>
+          </ul>
         </div>
+        <img :src="heroImage" alt="未来科技教育平台" class="login-hero" />
+        <p class="login-slogan">让每一次学习，<br />都更有意义</p>
+      </section>
 
-        <el-alert
-          v-if="route.query.reason === 'expired'"
-          title="登录状态已失效，请重新登录"
-          type="warning"
-          :closable="false"
-          show-icon
-          class="login-alert"
-        />
-        <el-alert
-          v-else-if="route.query.reason === 'password-changed'"
-          title="密码修改成功，请使用新密码重新登录"
-          type="success"
-          :closable="false"
-          show-icon
-          class="login-alert"
-        />
+      <section class="login-panel">
+        <div class="login-card">
+          <div class="login-card__heading">
+            <h2>欢迎来到 WiseCollab</h2>
+            <p>开启您的智慧教学之旅</p>
+          </div>
 
-        <el-form ref="formRef" :model="form" :rules="rules" label-position="top" @submit.prevent="submit">
-          <el-form-item label="账号" prop="username">
-            <el-input
-              v-model.trim="form.username"
-              size="large"
-              placeholder="请输入账号"
-              autocomplete="username"
-              :prefix-icon="User"
-              @keyup.enter="submit"
-            />
-          </el-form-item>
-          <el-form-item label="密码" prop="password">
-            <el-input
-              v-model="form.password"
-              size="large"
-              type="password"
-              placeholder="请输入密码"
-              autocomplete="current-password"
-              show-password
-              :prefix-icon="Lock"
-              @keyup.enter="submit"
-            />
-          </el-form-item>
-          <el-button class="login-button" type="primary" size="large" native-type="submit" :loading="submitting">
-            登录
-          </el-button>
-        </el-form>
+          <el-alert
+            v-if="route.query.reason === 'expired'"
+            title="登录状态已失效，请重新登录"
+            type="warning"
+            :closable="false"
+            show-icon
+            class="login-alert"
+          />
+          <el-alert
+            v-else-if="route.query.reason === 'password-changed'"
+            title="密码修改成功，请使用新密码重新登录"
+            type="success"
+            :closable="false"
+            show-icon
+            class="login-alert"
+          />
 
-        <p class="login-help">如无法登录，请联系学校系统管理员。</p>
-      </div>
-    </section>
+          <el-form ref="formRef" :model="form" :rules="rules" label-position="top" @submit.prevent="submit">
+            <el-form-item prop="username">
+              <el-input
+                v-model.trim="form.username"
+                size="large"
+                placeholder="请输入账号"
+                autocomplete="username"
+                :prefix-icon="User"
+                @keyup.enter="submit"
+              />
+            </el-form-item>
+            <el-form-item prop="password">
+              <el-input
+                v-model="form.password"
+                size="large"
+                type="password"
+                placeholder="请输入密码"
+                autocomplete="current-password"
+                show-password
+                :prefix-icon="Lock"
+                @keyup.enter="submit"
+              />
+            </el-form-item>
+            <el-button class="login-button" type="primary" size="large" native-type="submit" :loading="submitting">
+              登录
+            </el-button>
+          </el-form>
+
+          <p class="login-help">如无法登录，请联系学校系统管理员。</p>
+        </div>
+      </section>
+    </div>
   </main>
 </template>
 
@@ -80,7 +87,10 @@
 import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElAlert, ElButton, ElForm, ElFormItem, ElInput, ElMessage } from 'element-plus'
-import { Lock, User } from '@element-plus/icons-vue'
+import { FolderOpened, Lock, MagicStick, Reading, User, UserFilled } from '@element-plus/icons-vue'
+import heroImage from '@/assets/wise-collab-hero.png'
+import logoImage from '@/assets/wise-collab-logo.png'
+import '@/assets/fonts/ma-shan-zheng-slogan.css'
 import { useAuthStore } from '@/stores/auth'
 import { getErrorMessage } from '@/api/response'
 
