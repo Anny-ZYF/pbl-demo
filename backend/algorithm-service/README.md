@@ -1,6 +1,6 @@
 # 平滑分段差异化评分算法服务
 
-这是独立于 Spring Boot 主后端的 Python FastAPI 内部服务，实现 MCQS 贡献量化辅助函数、`smoothstep-v1` 确定性规则评分和可选 XGBoost 推理。规则定义来自项目方提供的 `1108.py`，模型制品为交付的 `xgb_score_model4.joblib`。
+这是独立于 Spring Boot 主后端的 Python FastAPI 内部服务，实现 MCQS 贡献量化辅助函数、`smoothstep-v2` 确定性规则评分和可选 XGBoost 推理。规则定义来自项目方提供的 `算法包.py`，模型由 `scripts/train_model.py` 在确定性规则网格上重训得到，制品为 `artifacts/score-model.joblib`。
 
 即使没有安装模型依赖、没有模型文件或哈希校验失败，服务也能启动，并在预测时稳定返回规则分。
 
@@ -9,13 +9,15 @@
 - 标准组规模 `p` 为 1–4；**实际人数 `r` 不参与评分**，也不出现在 HTTP 请求中。
 - 分支权重之和必须为 1；`workloadMatrix` 按「成员 × 分支」排列，每个分支的份额之和必须为 1。
 - 后端按 `C = Q × W^T` 计算成员贡献（0–1 的比例，不是百分数）。
-- 规则版本 `smoothstep-v1`：`S(t)=3t²−2t³`，阈值 `a=1/p`。
+- 规则版本 `smoothstep-v2`：`H(t)=10t³−15t⁴+6t⁵`（smootherstep），阈值 `a=1/p`。
 
 ```text
-x <= a:  t = x·p             score = G·S(t)
-x >  a:  t = (x−a)/(1−a)     score = G + 20·S(t)
+x <= a:  t = x/a             score = 0.5·G + 0.5·G·H(t)
+x >  a:  t = (x−a)/(1−a)     score = G + 10·H(t)
 score = clip(score, 0, 100)
 ```
+
+低贡献段保底为团队作品分的一半（`CONTRIBUTION_FLOOR_RATIO=0.5`），高段加分上限为 10（`BOOST_CAP=10`）。
 
 - `G`（团队作品分）为 0–100，所有分数输出（规则分、模型分、建议分）都裁剪到 **0–100**。
 - 模型覆盖 `p=1..4` 全部标准组规模，**没有 `p=4` 门控，也不返回 `rule_only`**。
@@ -74,15 +76,15 @@ Spring Boot 后端先根据 `W、Q` 计算贡献，再一次提交最多 1000 �
 
 ```json
 {
-  "ruleVersion": "smoothstep-v1",
+  "ruleVersion": "smoothstep-v2",
   "modelVersion": null,
   "artifactSha256": null,
   "items": [
     {
       "studentId": "20230101",
-      "ruleScore": 62.08,
+      "ruleScore": 60.58,
       "modelScore": null,
-      "finalSuggestion": 62.08,
+      "finalSuggestion": 60.58,
       "mode": "rule_fallback",
       "delta": null,
       "anomaly": false,

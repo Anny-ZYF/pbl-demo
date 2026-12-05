@@ -1,6 +1,12 @@
 -- Groupwork minimal production seed
 -- Target: MySQL 8.0.29+
 -- Safe to rerun. Contains no plaintext password or deployable model artifact.
+--
+-- NOTE: this is the pre-migration reference state (smoothstep-v1 rule and the
+-- a2b2c30a... model). Flyway V7 and V9 retire these rows and register
+-- smoothstep-v2 / smoothstep-xgb-af556dfa87e6 as the active versions. Do not
+-- change the version or SHA-256 values here: V7 matches on the
+-- (model_key, version) unique key and V9 depends on this starting state.
 
 SET NAMES utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 SET time_zone = '+08:00';

@@ -330,12 +330,12 @@ Authorization: Bearer <accessToken>
 ```json
 {
   "modelKey": "smoothstep-score",
-  "version": "smoothstep-xgb-a2b2c30a05b1",
+  "version": "smoothstep-xgb-af556dfa87e6",
   "artifactUri": "algorithm-service://artifacts/score-model.joblib",
-  "artifactSha256": "a2b2c30a05b13b557748825f2d356c4563b1903edf4c53168c1bb46ee0e83644",
+  "artifactSha256": "af556dfa87e6ede34ee17c7bc8ff5e0be5728a4f896682d2dda384e5a5f2b295",
   "featureSchemaJson": "[\"标准人数\",\"个人贡献度\",\"作业总分\"]",
-  "hyperparametersJson": "{\"n_estimators\":150,\"max_depth\":5,\"learning_rate\":0.07,\"random_state\":42}",
-  "metricsJson": "{\"status\":\"ELIGIBLE\",\"holdout\":{\"rmse\":0.8942731732,\"mae\":0.6381276982,\"r2\":0.9992094930}}"
+  "hyperparametersJson": "{\"n_estimators\":300,\"max_depth\":6,\"learning_rate\":0.1,\"random_state\":42}",
+  "metricsJson": "{\"status\":\"ELIGIBLE\",\"holdout\":{\"rmse\":0.3079499626,\"mae\":0.2070251846,\"r2\":0.9998873682}}"
 }
 ```
 

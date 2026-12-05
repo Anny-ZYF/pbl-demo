@@ -1,6 +1,10 @@
 -- Groupwork production core schema
 -- Target: MySQL 8.0.29+
 -- Scope: structure only. Import into an empty database selected by the client.
+--
+-- NOTE: scoring_rule.formula_version still defaults to smoothstep-v1 here.
+-- This is the pre-migration state expected by V7; Flyway V9 changes the
+-- default to smoothstep-v2 and registers the current rule/model versions.
 
 SET NAMES utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 SET time_zone = '+08:00';

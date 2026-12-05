@@ -94,7 +94,7 @@ class AdminServiceModelValidationTest {
     }
 
     private ModelRegistrationRequest request(String key, String features, String metrics) {
-        return new ModelRegistrationRequest(key, "smoothstep-xgb-a2b2c30a05b1",
+        return new ModelRegistrationRequest(key, "smoothstep-xgb-af556dfa87e6",
                 ARTIFACT_URI, "a".repeat(64), features, "{}", metrics);
     }
 
