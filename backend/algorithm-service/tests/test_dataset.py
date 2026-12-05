@@ -16,7 +16,7 @@ from app.rules import MAX_SCORE, MIN_SCORE, individual_score
 
 def test_grid_matches_the_generation_script() -> None:
     frame = build_grid_frame()
-    assert len(frame) == 40804  # 4 p-values x 101 contributions x 101 group scores
+    assert len(frame) == 8484  # 4 p-values x 101 contributions x 21 group scores (step 5)
     assert list(frame.columns) == list(DATASET_COLUMNS)
     assert frame[FEATURE_ORDER[0]].iloc[0] == 1
     assert frame[FEATURE_ORDER[1]].iloc[0] == 0.0
@@ -32,7 +32,7 @@ def test_grid_is_deterministic() -> None:
 
 def test_grid_labels_follow_the_deterministic_rule() -> None:
     frame = build_grid_frame()
-    sample = frame.iloc[12345]
+    sample = frame.iloc[2345]
     expected = individual_score(
         int(sample[FEATURE_ORDER[0]]),
         float(sample[FEATURE_ORDER[2]]),

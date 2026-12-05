@@ -19,8 +19,8 @@ from app.rules import (
 
 
 def test_version_is_the_smoothstep_version() -> None:
-    assert RULE_VERSION == "smoothstep-v1"
-    assert BOOST_CAP == 20.0
+    assert RULE_VERSION == "smoothstep-v2"
+    assert BOOST_CAP == 10.0
 
 
 def test_mcqs_contributions_sum_to_one() -> None:
@@ -41,11 +41,16 @@ def test_threshold_is_inverse_of_standard_group_size() -> None:
     assert isclose(contribution_threshold(4), 0.25)
 
 
-def test_low_branch_uses_smoothstep_of_x_times_p() -> None:
+def test_low_branch_uses_smootherstep_with_contribution_floor() -> None:
     detail = score_detail(4, 80.0, 0.1)
     assert detail.branch == "LOW_CONTRIBUTION"
     assert isclose(detail.normalized_contribution, 0.4)
-    assert isclose(detail.rule_score, 28.16)
+    assert isclose(detail.rule_score, 52.6976)
+
+
+def test_zero_contribution_gets_half_of_group_score() -> None:
+    assert individual_score(4, 80.0, 0.0) == 40.0
+    assert individual_score(1, 60.0, 0.0) == 30.0
 
 
 def test_high_branch_caps_the_boost_at_b() -> None:
@@ -63,7 +68,7 @@ def test_threshold_is_continuous_across_branches() -> None:
 
 def test_p1_never_divides_by_zero() -> None:
     assert individual_score(1, 100.0, 1.0) == 100.0
-    assert individual_score(1, 50.0, 0.0) == 0.0
+    assert individual_score(1, 50.0, 0.0) == 25.0
 
 
 def test_scores_are_always_between_zero_and_one_hundred() -> None:
@@ -74,6 +79,7 @@ def test_scores_are_always_between_zero_and_one_hundred() -> None:
                 assert MIN_SCORE <= score <= MAX_SCORE
     assert individual_score(4, 100.0, 0.9) == 100.0
     assert individual_score(3, 0.0, 0.0) == 0.0
+    assert individual_score(4, 60.0, 0.0) == 30.0
 
 
 @pytest.mark.parametrize(

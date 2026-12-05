@@ -2,7 +2,7 @@
 
 本文档说明当前系统使用的评分公式、模型产物、双轨回退、分数边界和治理要求。它既是实现说明，也是校园使用时的算法治理基线。
 
-当前规则版本为 **`smoothstep-v1`**，来源为项目方提供的模型生成脚本 `1108.py` 与其产物 `xgb_score_model4.joblib`。**它不再是早期论文印刷公式（MCQS 组规模系数、`sin` 基准分、`2/(p+2)` 阈值、`p=4` 仿射变换）**；旧规则版本 `paper-mcqs-v1` 已随 `V7__smoothstep_scoring_rule.sql` 退役，历史评分与快照原样保留。
+当前规则版本为 **`smoothstep-v2`**，来源为项目方提供的新模型生成脚本 `算法包.py` 与其产物 `xgb_score_model125.joblib`（重训后统一登记为 `artifacts/score-model.joblib`）。它在 `smoothstep-v1` 的基础上把曲线换成 smootherstep、给低贡献段加入 50% 保底分、高段加分上限从 20 降到 10。**它不再是早期论文印刷公式（MCQS 组规模系数、`sin` 基准分、`2/(p+2)` 阈值、`p=4` 仿射变换）**；旧规则 `paper-mcqs-v1` 与上一版 `smoothstep-v1` 的历史评分与快照均原样保留、不重算；`smoothstep-v1` 的旧模型制品可通过 git 历史追溯，不在此目录覆盖存放。
 
 ## 1. 变量与数据来源
 
@@ -15,9 +15,10 @@
 | `p` | `assignment.standard_group_size` / `standardGroupSize` | 标准组规模，接口限制为 1–4。 |
 | `G` | `submission.teacher_score` / `groupScore` | 教师先对团队作品给出的分数，范围 **0–100**。 |
 | `x` | `contribution` | 单个成员的综合贡献度，范围 **0–1**。 |
-| `a` | 解释 JSON 的 `threshold` | 分支阈值 `a = 1/p`。 |
+| `a` | 解释 JSON 的 `threshold` | 分支阈值 `a = 1/p`（源码写作 `max(1/p, 1/(p+1))`，在 p=1..4 时恒等于 `1/p`）。 |
 | `t` | 解释 JSON 的 `normalizedContribution` | 分段内归一化贡献度，范围 0–1。 |
-| `B` | `boostCap` | 高贡献段加分上限，固定为 **20**。 |
+| `B` | `boostCap` | 高贡献段加分上限，固定为 **10**。 |
+| `A` | `contributionFloorRatio` | 低贡献段保底比例，固定为 **0.5**，即 0 贡献度可得 `0.5·G`。 |
 | `s_j` | `ruleScore` | 成员 `j` 的确定性规则分。 |
 
 工作量与贡献度都是 `0..1` 的比例，不是 `0..100` 的百分数。前端可以显示百分比，但提交前必须转换回比例。
@@ -55,48 +56,50 @@ c_j = Σ_i q_ji w_i
 
 教师录入团队成绩（`PUT /teacher/submissions/{id}/grade`）后**立即自动运行一次评分**，无需再单独点「运行 MCQS」；前置条件不满足（没有评价分支、没有有效成员）时只跳过评分，团队成绩照常保存并返回 `scoringSkipped=true` 与原因。
 
-## 3. 确定性规则公式（`smoothstep-v1`）
+## 3. 确定性规则公式（`smoothstep-v2`）
 
-定义平滑函数：
+定义更平滑的五次函数（两头更平）：
 
 ```text
-S(t) = 3t² − 2t³
+H(t) = 10t³ − 15t⁴ + 6t⁵
 ```
 
 阈值 `a = 1/p`。对成员贡献 `x`：
 
 ```text
-x <= a:  t = x·p                  s = G·S(t)
-x >  a:  t = (x−a)/(1−a)         s = G + B·S(t)
+x <= a:  t = x/a                 s = A·G + (G − A·G)·H(t)
+x >  a:  t = (x−a)/(1−a)         s = G + B·H(t)
 最终:    score = clip(s, 0, 100)
 ```
 
-高贡献段在 `t=1` 时最多加 20 分；`p=1` 时 `a=1`，任何合法 `x<=1` 都走低分支，不存在高段（除零不会发生）。`x=a` 走低分支，`t=1`、`S(1)=1`，得 `s=G`；高分支在 `x→a⁺` 时 `t→0`，同样得 `s=G`，函数连续。
+低贡献段从 `A·G=0.5G` 平滑升到 `G`（即 0 贡献度保底拿团队分的一半）；高贡献段在 `t=1` 时最多加 `B=10` 分。`p=1` 时 `a=1`，任何合法 `x<=1` 都走低分支，不存在高段（除零不会发生）。`x=a` 走低分支，`t=1`、`H(1)=1`，得 `s=G`；高分支在 `x→a⁺` 时 `t→0`，同样得 `s=G`，函数连续。
 
 **边界行为**（Java `PaperScoringEngine` 与 Python `app/rules.py` 共同锁定，并有跨实现等值样例）：
 
 | 输入 | 结果 |
 |---|---|
-| `x=0` | `t=0`，`score=0`（任意 `G`、`p`） |
+| `x=0` | `t=0`，`score=A·G=0.5G`（任意 `G`、`p`） |
 | `x=1, p=1` | `t=1`，`score=G` |
-| `x=1, p>1` | `t=1`，`score=clip(G+20, 0, 100)` |
+| `x=1, p>1` | `t=1`，`score=clip(G+10, 0, 100)` |
 | `G=100` 且 `x>a` | `score=100`，不会越上界 |
-| `G=0, x=1, p>1` | `score=20` |
+| `G=0, x=1, p>1` | `score=10` |
 | `p` 不在 1–4 / `G` 不在 0–100 / `x` 不在 0–1 | Java 返回 400，Python 抛 `RuleInputError`，FastAPI 返回 422 |
 
 分数一律限制在 **`[0,100]`**：Java 用 `MIN_SCORE/MAX_SCORE` 常量 `Math.max(0, Math.min(100, raw))`，Python 用同一组常量 `min(MAX_SCORE, max(MIN_SCORE, raw))`，模型输出也经同样裁剪。落库前按十进制 `HALF_UP` 保留 2 位；Python API 为计算/诊断保留 6 位，**业务权威结果是 Java 复算并保存的 2 位规则分**。
 
 ### 3.1 与旧规则的区别
 
-| 项 | 旧 `paper-mcqs-v1` | 新 `smoothstep-v1` |
-|---|---|---|
-| 阈值 | `t = 2/(p+2)` | `a = 1/p` |
-| 组规模系数 | `α=e^(p−r)` 或 `10(p−r)` | 无，实际人数 `r` 不参与 |
-| 基准分 | `s̄ = G + α·sin(πG/100)` | 无正弦项，直接用 `G` |
-| 分段形态 | 线性高/低段 | `S(t)=3t²−2t³` 平滑段 |
-| 高段加分上限 | 由 `(100−s̄)` 决定 | 固定 `B=20` |
-| `p=4` 仿射变换 | `0.54c+0.17` / `0.67c+0.12` | 无 |
-| 模型适用范围 | 仅 `p=4` | `p=1..4` 全部 |
+| 项 | 旧 `paper-mcqs-v1` | `smoothstep-v1`（历史） | 当前 `smoothstep-v2` |
+|---|---|---|---|
+| 阈值 | `t = 2/(p+2)` | `a = 1/p` | `a = 1/p` |
+| 组规模系数 | `α=e^(p−r)` 或 `10(p−r)` | 无，`r` 不参与 | 无，`r` 不参与 |
+| 基准分 | `s̄ = G + α·sin(πG/100)` | 低段 0 起，直接用 `G` | 低段 `0.5G` 保底 |
+| 分段形态 | 线性高/低段 | `S(t)=3t²−2t³` | `H(t)=10t³−15t⁴+6t⁵`（更平） |
+| 高段加分上限 | 由 `(100−s̄)` 决定 | 固定 `B=20` | 固定 `B=10` |
+| `p=4` 仿射变换 | `0.54c+0.17` / `0.67c+0.12` | 无 | 无 |
+| 模型适用范围 | 仅 `p=4` | `p=1..4` 全部 | `p=1..4` 全部 |
+
+**公平性提示**：`smoothstep-v2` 的 0 贡献度保底 50% 会显著缩小高低贡献者之间的分差，需由课程教师、教学管理人员和学生代表共同评审确认。
 
 ## 4. 分数边界的完整防线
 
@@ -166,13 +169,13 @@ anomaly = delta > 2
 
 ### 6.1 训练数据
 
-`app/dataset.py` 按 `1108.py` 的定义确定性重建完整网格标签：
+`app/dataset.py` 按 `算法包.py` 的定义确定性重建完整网格标签：
 
 ```text
 p ∈ {1,2,3,4}
 x ∈ [0,1]，步长 0.01（101 个值）
-G ∈ [0,100]，整数（101 个值）
-行数 = 4 × 101 × 101 = 40804
+G ∈ [0,100]，步长 5（21 个值）
+行数 = 4 × 101 × 21 = 8484
 ```
 
 特征列名固定为中文 `标准人数 / 个人贡献度 / 作业总分`，标签 `个人成绩` 由第 3 节公式生成。**标签是确定性公式的合成结果，不是真实课堂教师标注**。
@@ -182,31 +185,31 @@ G ∈ [0,100]，整数（101 个值）
 交付模型为 sklearn `XGBRegressor`：
 
 ```text
-n_estimators=150, max_depth=5, learning_rate=0.07, random_state=42
+n_estimators=300, max_depth=6, learning_rate=0.1, random_state=42
 ```
 
-按 `train_test_split(test_size=0.2, random_state=42)` 留出 8161 行评估，训练集 32643 行。制品目录 `backend/algorithm-service/artifacts/`：
+按 `train_test_split(test_size=0.2, random_state=42)` 留出 1697 行评估，训练集 6787 行。制品目录 `backend/algorithm-service/artifacts/`：
 
 | 文件 | 说明 |
 |---|---|
-| `score-model.joblib` | 交付的 `xgb_score_model4.joblib`，`joblib.dump` 的 sklearn 模型 |
+| `score-model.joblib` | 由 `算法包.py` 同参数重训、`joblib.dump` 的 sklearn 模型（源产物 `xgb_score_model125.joblib`） |
 | `metadata.json` | 版本、格式 `joblib-sklearn`、规则版本、中文特征顺序、参数、`scoreRange=[0,100]`、模型与数据集哈希 |
 | `metrics.json` | 真实 holdout 指标、准入阈值、切分信息 |
 | `sha256.json` | 四份制品的 SHA-256 清单 |
-| `score-samples.csv` | 40804 行可审计训练数据 |
+| `score-samples.csv` | 8484 行可审计训练数据 |
 
 当前制品身份与实测指标（不得编造、不得为通过门槛篡改）：
 
 ```text
 modelKey     = smoothstep-score
-version      = smoothstep-xgb-a2b2c30a05b1
+version      = smoothstep-xgb-af556dfa87e6
 artifactUri  = algorithm-service://artifacts/score-model.joblib
-modelSha256  = a2b2c30a05b13b557748825f2d356c4563b1903edf4c53168c1bb46ee0e83644
-datasetSha256= 75226d4127c3d534a7b32b0f1653de53b25679c26927d5c0282dba2555932efe
+modelSha256  = af556dfa87e6ede34ee17c7bc8ff5e0be5728a4f896682d2dda384e5a5f2b295
+datasetSha256= 0f7aa1cb4a301ea4218e88bcd9e6ec70e500e052dd20717ade836823726c292a
 status       = ELIGIBLE
-RMSE = 0.8942731731861232
-MAE  = 0.6381276982293735
-R²   = 0.9992094929712033
+RMSE = 0.30794996263423297
+MAE  = 0.2070251846062631
+R²   = 0.9998873682166028
 ```
 
 Spring 管理端准入阈值为 `RMSE <= 1.0`、`MAE <= 0.8`、`R² >= 0.99`，优先读取 `holdout`，其次 `test`，最后顶层指标；上述制品达标，可按受控注册流程进入 `VALIDATED` 并由管理员显式激活。`ELIGIBLE` 是产物评估结论，`VALIDATED/ACTIVE/RETIRED` 是平台生命周期状态，两者不可混写。
@@ -241,16 +244,17 @@ pytest -q
 
 ```json
 {
-  "ruleVersion": "smoothstep-v1",
+  "ruleVersion": "smoothstep-v2",
   "branch": "LOW_CONTRIBUTION | HIGH_CONTRIBUTION",
   "threshold": 0.25,
   "contribution": 0.6,
   "normalizedContribution": 0.466667,
-  "boostCap": 20.0,
+  "boostCap": 10.0,
+  "contributionFloorRatio": 0.5,
   "scoreRange": [0.0, 100.0],
   "mode": "model | rule_fallback",
   "modelExplanation": "xgboost_prediction",
-  "assumption": "smoothstep rule (1108.py): threshold=1/p, B=20, score clipped to [0,100]"
+  "assumption": "smootherstep rule (算法包.py): threshold=1/p, A=0.5, B=10, score clipped to [0,100]"
 }
 ```
 

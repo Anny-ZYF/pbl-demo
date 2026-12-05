@@ -305,7 +305,7 @@ public class ScoringService {
             featureMap.put("groupScore", context.groupScore());
             String featureJson = canonicalJson(featureMap);
             mapper.insertSnapshot(runId, contribution.studentId(), contribution.contribution(),
-                    context.standardGroupSize(), context.groupScore(),
+                    context.standardGroupSize(), context.groupScore(), ruleScore.ruleVersion(),
                     featureJson, inputJson, sha256(featureJson));
 
             Map<String, Object> explanation = new LinkedHashMap<>();
@@ -315,11 +315,12 @@ public class ScoringService {
             explanation.put("contribution", round6(contribution.contribution()));
             explanation.put("normalizedContribution", round6(ruleScore.normalizedContribution()));
             explanation.put("boostCap", PaperScoringEngine.BOOST_CAP);
+            explanation.put("contributionFloorRatio", PaperScoringEngine.CONTRIBUTION_FLOOR_RATIO);
             explanation.put("scoreRange", List.of(PaperScoringEngine.MIN_SCORE, PaperScoringEngine.MAX_SCORE));
             explanation.put("mode", mode);
             explanation.put("modelExplanation", prediction == null ? null : safeExplanation(prediction.explanation()));
             explanation.put("contributionSource", contributionSource);
-            explanation.put("assumption", "smoothstep rule (1108.py): threshold=1/p, B=20, score clipped to [0,100]");
+            explanation.put("assumption", "smootherstep rule (算法包.py): threshold=1/p, A=0.5, B=10, score clipped to [0,100]");
             mapper.insertResult(runId, contribution.studentId(), contribution.contribution(), context.groupScore(),
                     ruleScore.roundedScore(), modelScore, delta, anomaly, suggestion, json(explanation));
         }

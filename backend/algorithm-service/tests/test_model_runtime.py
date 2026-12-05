@@ -49,7 +49,7 @@ def test_delivered_artifacts_load_and_predict_within_range() -> None:
     assert runtime.reason == "loaded"
     assert runtime.metadata["modelFormat"] == "joblib-sklearn"
     assert runtime.metadata["featureOrder"] == FEATURE_ORDER
-    assert runtime.metadata["ruleVersion"] == "smoothstep-v1"
+    assert runtime.metadata["ruleVersion"] == "smoothstep-v2"
     predictions = runtime.predict_batch([[2, 0.6, 60], [4, 0.25, 80], [1, 1.0, 100]])
     assert len(predictions) == 3
     assert all(0.0 <= value <= 100.0 for value in predictions)

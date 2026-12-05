@@ -10,17 +10,19 @@ import java.util.Collection;
 import java.util.List;
 
 /**
- * Deterministic smoothstep scoring rule (version {@code smoothstep-v1}).
+ * Deterministic smootherstep scoring rule with a contribution floor
+ * (version {@code smoothstep-v2}).
  *
  * <p>The class name is kept for Spring wiring compatibility; the implementation
- * is the formula from the project's model generation script (1108.py), not the
+ * is the formula from the project's model generation script (算法包.py), not the
  * earlier printed-paper MCQS formulas. The arithmetic order matches
  * {@code app/rules.py} so both implementations produce identical scores.
  */
 @Component
 public class PaperScoringEngine {
-    public static final String RULE_VERSION = "smoothstep-v1";
-    public static final double BOOST_CAP = 20.0;
+    public static final String RULE_VERSION = "smoothstep-v2";
+    public static final double BOOST_CAP = 10.0;
+    public static final double CONTRIBUTION_FLOOR_RATIO = 0.5;
     public static final double MIN_SCORE = 0.0;
     public static final double MAX_SCORE = 100.0;
     private static final double EPSILON = 1e-6;
@@ -32,23 +34,24 @@ public class PaperScoringEngine {
         double raw;
         String branch;
         if (contribution <= threshold) {
-            // Low branch: t = x * p, score = G * S(t).
-            normalized = contribution * standardGroupSize;
-            raw = groupScore * smoothstep(normalized);
+            // Low branch: t = x / a, score = A*G + (G - A*G) * H(t).
+            normalized = contribution / threshold;
+            double floor = CONTRIBUTION_FLOOR_RATIO * groupScore;
+            raw = floor + (groupScore - floor) * smootherstep(normalized);
             branch = "LOW_CONTRIBUTION";
         } else {
-            // High branch: t = (x - 1/p) / (1 - 1/p), score = G + B * S(t).
-            // p == 1 can never reach here because contribution <= 1 == 1/p.
+            // High branch: t = (x - a) / (1 - a), score = G + B * H(t).
+            // p == 1 can never reach here because contribution <= 1 == a.
             normalized = (contribution - threshold) / (1.0 - threshold);
-            raw = groupScore + BOOST_CAP * smoothstep(normalized);
+            raw = groupScore + BOOST_CAP * smootherstep(normalized);
             branch = "HIGH_CONTRIBUTION";
         }
         double clamped = Math.max(MIN_SCORE, Math.min(MAX_SCORE, raw));
         return new Score(RULE_VERSION, threshold, normalized, branch, clamped, round2(clamped));
     }
 
-    private double smoothstep(double t) {
-        return t * t * (3.0 - 2.0 * t);
+    private double smootherstep(double t) {
+        return t * t * t * (10.0 + t * (-15.0 + 6.0 * t));
     }
 
     public List<MemberContribution> contributions(List<Branch> branches) {

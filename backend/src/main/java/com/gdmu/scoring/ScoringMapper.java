@@ -318,12 +318,13 @@ public interface ScoringMapper {
             INSERT INTO scoring_input_snapshot(scoring_run_id,student_id,contribution,standard_group_size,
               group_score,feature_schema_version,features_json,source_snapshot_json,feature_hash,created_at)
             VALUES(#{runId},#{studentId},#{contribution},#{standardGroupSize},#{groupScore},
-              'smoothstep-v1',CAST(#{featuresJson} AS JSON),CAST(#{sourceJson} AS JSON),#{featureHash},CURRENT_TIMESTAMP)
+              #{ruleVersion},CAST(#{featuresJson} AS JSON),CAST(#{sourceJson} AS JSON),#{featureHash},CURRENT_TIMESTAMP)
             """)
     int insertSnapshot(@Param("runId") long runId, @Param("studentId") long studentId,
                        @Param("contribution") double contribution,
                        @Param("standardGroupSize") int standardGroupSize,
                        @Param("groupScore") double groupScore,
+                       @Param("ruleVersion") String ruleVersion,
                        @Param("featuresJson") String featuresJson, @Param("sourceJson") String sourceJson,
                        @Param("featureHash") String featureHash);
 

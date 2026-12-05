@@ -98,16 +98,19 @@ class PaperScoringEngineTest {
 
     @ParameterizedTest(name = "p={0}, G={1}, x={2} -> {3}")
     @CsvSource({
-            "4, 80, 0.1, 28.160000000000",
+            "4, 80, 0.0, 40.000000000000",
+            "4, 80, 0.1, 52.697600000000",
             "4, 80, 0.25, 80.000000000000",
-            "4, 80, 0.5, 85.185185185185",
-            "2, 60, 0.6, 62.080000000000",
+            "4, 80, 0.5, 82.098765432099",
+            "4, 80, 1.0, 90.000000000000",
+            "2, 60, 0.6, 60.579200000000",
+            "2, 0, 0.9, 9.420800000000",
+            "2, 80, 1.0, 90.000000000000",
             "1, 100, 1.0, 100.000000000000",
             "3, 0, 0.0, 0.000000000000",
+            "3, 75, 0.4, 75.085600000000",
             "4, 100, 0.9, 100.000000000000",
-            "2, 0, 0.9, 17.920000000000",
-            "3, 75, 0.4, 75.560000000000",
-            "4, 50, 1.0, 70.000000000000"
+            "4, 50, 1.0, 60.000000000000"
     })
     void matchesSharedJavaPythonGoldenVectors(int p, double g, double x, double expected) {
         assertThat(engine.calculate(p, g, x).rawScore()).isCloseTo(expected, within(1e-9));
@@ -115,8 +118,14 @@ class PaperScoringEngineTest {
 
     @Test
     void ruleVersionIsTheSmoothstepVersion() {
-        assertThat(PaperScoringEngine.RULE_VERSION).isEqualTo("smoothstep-v1");
-        assertThat(engine.calculate(2, 60, 0.6).ruleVersion()).isEqualTo("smoothstep-v1");
+        assertThat(PaperScoringEngine.RULE_VERSION).isEqualTo("smoothstep-v2");
+        assertThat(engine.calculate(2, 60, 0.6).ruleVersion()).isEqualTo("smoothstep-v2");
+    }
+
+    @Test
+    void zeroContributionGetsHalfOfGroupScore() {
+        assertThat(engine.calculate(4, 80, 0.0).roundedScore()).isEqualTo(40.0);
+        assertThat(engine.calculate(1, 60, 0.0).roundedScore()).isEqualTo(30.0);
     }
 
     private static org.assertj.core.data.Offset<Double> within(double value) {

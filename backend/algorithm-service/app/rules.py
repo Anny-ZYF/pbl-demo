@@ -1,7 +1,7 @@
-"""Deterministic smoothstep scoring rule.
+"""Deterministic smootherstep scoring rule with a contribution floor.
 
 Implementation of the formula in the project's model generation script
-(1108.py). The arithmetic order is mirrored in the Spring scoring engine so
+(算法包.py). The arithmetic order is mirrored in the Spring scoring engine so
 that both implementations agree on the golden vectors in test_java_parity.py.
 """
 
@@ -12,8 +12,9 @@ from math import fsum, isclose
 from typing import Sequence
 
 
-RULE_VERSION = "smoothstep-v1"
-BOOST_CAP = 20.0
+RULE_VERSION = "smoothstep-v2"
+BOOST_CAP = 10.0
+CONTRIBUTION_FLOOR_RATIO = 0.5
 MIN_SCORE = 0.0
 MAX_SCORE = 100.0
 SUM_TOLERANCE = 1e-6
@@ -46,12 +47,13 @@ def _validate_group_size(standard_group_size: int) -> None:
         raise RuleInputError("standard_group_size must be between 1 and 4")
 
 
-def _smoothstep(t: float) -> float:
-    return t * t * (3.0 - 2.0 * t)
+def _smootherstep(t: float) -> float:
+    return t * t * t * (10.0 + t * (-15.0 + 6.0 * t))
 
 
 def contribution_threshold(standard_group_size: int) -> float:
     _validate_group_size(standard_group_size)
+    # max(1/p, 1/(p+1)) == 1/p for every p in 1..4; kept explicit for parity.
     return 1.0 / standard_group_size
 
 
@@ -68,15 +70,16 @@ def score_detail(
 
     threshold = 1.0 / standard_group_size
     if contribution <= threshold:
-        # Low branch: t = x * p, score = G * S(t).
-        normalized = contribution * standard_group_size
-        raw = group_score * _smoothstep(normalized)
+        # Low branch: t = x / a, score = A*G + (G - A*G) * H(t).
+        normalized = contribution / threshold
+        floor = CONTRIBUTION_FLOOR_RATIO * group_score
+        raw = floor + (group_score - floor) * _smootherstep(normalized)
         branch = "LOW_CONTRIBUTION"
     else:
-        # High branch: t = (x - 1/p) / (1 - 1/p), score = G + B * S(t).
-        # p == 1 never reaches here because contribution <= 1 == 1/p.
+        # High branch: t = (x - a) / (1 - a), score = G + B * H(t).
+        # p == 1 never reaches here because contribution <= 1 == a.
         normalized = (contribution - threshold) / (1.0 - threshold)
-        raw = group_score + BOOST_CAP * _smoothstep(normalized)
+        raw = group_score + BOOST_CAP * _smootherstep(normalized)
         branch = "HIGH_CONTRIBUTION"
 
     return ScoreDetail(threshold, normalized, branch, min(MAX_SCORE, max(MIN_SCORE, raw)))

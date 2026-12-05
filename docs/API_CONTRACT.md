@@ -714,17 +714,17 @@ Authorization: Bearer <accessToken>
 
 ```json
 {
-  "ruleVersion": "smoothstep-v1",
-  "modelVersion": "smoothstep-xgb-a2b2c30a05b1",
-  "artifactSha256": "a2b2c30a05b13b557748825f2d356c4563b1903edf4c53168c1bb46ee0e83644",
+  "ruleVersion": "smoothstep-v2",
+  "modelVersion": "smoothstep-xgb-af556dfa87e6",
+  "artifactSha256": "af556dfa87e6ede34ee17c7bc8ff5e0be5728a4f896682d2dda384e5a5f2b295",
   "items": [
     {
       "studentId": "101",
-      "ruleScore": 62.08,
-      "modelScore": 61.82,
-      "finalSuggestion": 61.82,
+      "ruleScore": 60.58,
+      "modelScore": 60.42,
+      "finalSuggestion": 60.42,
       "mode": "model",
-      "delta": 0.26,
+      "delta": 0.16,
       "anomaly": false,
       "explanation": "xgboost_prediction"
     }
@@ -734,7 +734,7 @@ Authorization: Bearer <accessToken>
 
 `mode` 只有 `model` 与 `rule_fallback` 两种，**不再返回 `rule_only`**；`modelVersion`/`artifactSha256` 在模型不可用时为 `null`。所有 `ruleScore`、`modelScore`、`finalSuggestion` 均裁剪在 `0..100`，超出范围的请求值直接被拒。Java 同时校验 `ruleVersion`、`modelVersion`、`artifactSha256`、成员 ID 集合和分数范围，任一不匹配整批回退规则分；`|modelScore − ruleScore| > 2` 才标 `anomaly=true`。未配置内部 Token 时 `/v1/*` 返回 503，Token 错误返回 401，请求校验失败返回 FastAPI 422。
 
-Java 保存的 `explanation` JSON 字段为：`ruleVersion`、`branch`（`LOW_CONTRIBUTION`/`HIGH_CONTRIBUTION`）、`threshold`（`1/p`）、`contribution`、`normalizedContribution`、`boostCap`（20）、`scoreRange`（`[0,100]`）、`mode`、`modelExplanation`、`assumption`。其中不再有 `baseline`、`effectiveContribution`、`p4AffineTransformApplied`。
+Java 保存的 `explanation` JSON 字段为：`ruleVersion`、`branch`（`LOW_CONTRIBUTION`/`HIGH_CONTRIBUTION`）、`threshold`（`1/p`）、`contribution`、`normalizedContribution`、`boostCap`（10）、`contributionFloorRatio`（0.5）、`scoreRange`（`[0,100]`）、`mode`、`modelExplanation`、`assumption`。其中不再有 `baseline`、`effectiveContribution`、`p4AffineTransformApplied`。
 
 ## 8. 当前明确没有的接口
 

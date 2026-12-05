@@ -40,7 +40,7 @@ def test_health_is_public() -> None:
     response = client.get("/health")
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
-    assert response.json()["ruleVersion"] == "smoothstep-v1"
+    assert response.json()["ruleVersion"] == "smoothstep-v2"
 
 
 def test_internal_endpoints_require_bearer_token(monkeypatch) -> None:

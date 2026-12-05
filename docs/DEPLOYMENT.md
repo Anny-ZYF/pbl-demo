@@ -14,7 +14,7 @@
 
 JDK 25 可以运行以 Java 21 为目标的构建，但项目实际编译目标以 `backend/pom.xml` 的 Java 21 为准。
 
-推荐启动顺序：MySQL → Python 算法服务 → Spring Boot → 反向代理/前端。模型覆盖 `p=1..4`；没有激活模型或制品校验失败时 Python 服务按 `smoothstep-v1` 确定性规则回退，不是规则评分的硬依赖，但正式启用模型后必须监控它。
+推荐启动顺序：MySQL → Python 算法服务 → Spring Boot → 反向代理/前端。模型覆盖 `p=1..4`；没有激活模型或制品校验失败时 Python 服务按 `smoothstep-v2` 确定性规则回退，不是规则评分的硬依赖，但正式启用模型后必须监控它。
 
 ### 1.1 Docker Compose 快速启动
 
@@ -362,7 +362,7 @@ server {
 
 1. 生成新的独立版本目录，不覆盖正在服务的目录；用 `python -m scripts.build_artifacts` 重建 metadata、metrics 和哈希清单（该脚本会重新计算真实 holdout 指标，不会编造数值）。
 2. 对照 `sha256.json` 校验 `score-model.joblib`、`metadata.json`、`metrics.json`、`score-samples.csv`。
-3. 确认 `metadata.featureOrder` 为 `标准人数,个人贡献度,作业总分`、`ruleVersion=smoothstep-v1`、`modelFormat=joblib-sklearn`、`scoreRange=[0,100]`，版本与 Java 契约一致。
+3. 确认 `metadata.featureOrder` 为 `标准人数,个人贡献度,作业总分`、`ruleVersion=smoothstep-v2`、`modelFormat=joblib-sklearn`、`scoreRange=[0,100]`，版本与 Java 契约一致。
 4. 原子切换 `ALGORITHM_MODEL_DIR` 指向新目录并重启算法服务。
 5. 调用 `/health` 和带内部 Token 的 `/v1/model`，确认实际加载的 `modelVersion` 与 `artifactSha256`。
 6. 通过管理员模型注册接口提交相同版本、`algorithm-service://artifacts/score-model.joblib`、哈希、中文特征、超参数和完整指标；前端注册表单已固定该契约。

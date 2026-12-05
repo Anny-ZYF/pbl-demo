@@ -20,9 +20,9 @@ def test_artifact_hash_survives_git_lf_normalization(tmp_path: Path) -> None:
 
 def test_parameters_match_the_generation_script() -> None:
     assert PARAMETERS == {
-        "n_estimators": 150,
-        "max_depth": 5,
-        "learning_rate": 0.07,
+        "n_estimators": 300,
+        "max_depth": 6,
+        "learning_rate": 0.1,
         "random_state": 42,
     }
     assert SEED == 42
@@ -43,5 +43,5 @@ def test_metrics_are_computed_exactly() -> None:
 def test_grid_is_deterministic_for_training() -> None:
     first = build_grid_frame()
     second = build_grid_frame()
-    assert len(first) == 40804
+    assert len(first) == 8484
     assert first.equals(second)

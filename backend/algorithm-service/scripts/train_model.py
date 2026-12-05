@@ -1,4 +1,4 @@
-"""Reproduce the 1108.py training run as an optional retraining utility.
+"""Reproduce the 算法包.py training run as an optional retraining utility.
 
 The checked-in ``artifacts/score-model.joblib`` is the authoritative model
 delivered by the project owner. This script writes a *candidate* model to a
@@ -27,9 +27,9 @@ from app.rules import BOOST_CAP, RULE_VERSION
 SEED = 42
 TEST_SIZE = 0.20
 PARAMETERS: dict[str, Any] = {
-    "n_estimators": 150,
-    "max_depth": 5,
-    "learning_rate": 0.07,
+    "n_estimators": 300,
+    "max_depth": 6,
+    "learning_rate": 0.1,
     "random_state": SEED,
 }
 
