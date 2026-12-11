@@ -488,16 +488,16 @@ code {
 }
 
 .login-topbar__brand {
-  width: 210px;
-  height: 40px;
+  width: 158px;
+  height: 30px;
   overflow: hidden;
 }
 
 .login-topbar__brand img {
   display: block;
-  width: 233px;
+  width: 175px;
   max-width: none;
-  margin: -54px 0 0 -13px;
+  margin: -40.5px 0 0 -9.75px;
 }
 
 .login-topbar__motto {
@@ -568,14 +568,17 @@ code {
 
 .login-feature__icon {
   display: grid;
-  width: 34px;
-  height: 34px;
+  width: 26px;
+  height: 26px;
   place-items: center;
-  border-radius: 10px;
-  color: #2563eb;
-  background: rgba(255, 255, 255, 0.78);
-  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.12);
-  font-size: 18px;
+  flex-shrink: 0;
+}
+
+.login-feature__icon img {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  display: block;
 }
 
 .login-features strong {

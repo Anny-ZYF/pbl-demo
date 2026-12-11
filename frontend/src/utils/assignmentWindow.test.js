@@ -67,25 +67,23 @@ describe('groupSubmissionStatus', () => {
 })
 
 describe('workloadChecklistHint', () => {
-  it('distinguishes a deadline auto-lock from a full confirmation', () => {
-    expect(workloadChecklistHint({ locked: true, autoLocked: true }))
-      .toBe('截止自动锁定（含未确认成员）')
-    expect(workloadChecklistHint({ locked: true, autoLocked: false }))
-      .toBe('已全员确认并锁定')
+  it('distinguishes a deadline auto-lock from a normal saved version', () => {
+    expect(workloadChecklistHint({ hasVersion: true, autoLocked: true, versionNo: 2 }))
+      .toBe('截止自动锁定')
+    expect(workloadChecklistHint({ hasVersion: true, autoLocked: false, versionNo: 2 }))
+      .toBe('已保存（第 2 版）')
   })
 
   it('normalises MySQL boolean values', () => {
     expect(isAutoLocked(1)).toBe(true)
     expect(isAutoLocked(true)).toBe(true)
     expect(isAutoLocked(0)).toBe(false)
-    expect(workloadChecklistHint({ locked: true, autoLocked: 1 })).toBe('截止自动锁定（含未确认成员）')
+    expect(workloadChecklistHint({ hasVersion: true, autoLocked: 1, versionNo: 1 })).toBe('截止自动锁定')
   })
 
-  it('keeps the pending / objection hints unchanged', () => {
-    expect(workloadChecklistHint({ hasVersion: true, myConfirmation: 'PENDING', pendingMembers: ['张三'] }))
-      .toBe('等待我确认（共 1 人待确认：张三）')
-    expect(workloadChecklistHint({ objected: true, myConfirmation: 'OBJECTED' }))
-      .toBe('已提异议，待组长重提')
+  it('keeps loading / not-filled / missing-version hints unchanged', () => {
     expect(workloadChecklistHint(null)).toBe('加载中')
+    expect(workloadChecklistHint({ hasVersion: false })).toBe('尚未填写分工')
+    expect(workloadChecklistHint({ hasVersion: true })).toBe('已保存（第 — 版）')
   })
 })

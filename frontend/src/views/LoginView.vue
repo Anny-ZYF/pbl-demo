@@ -14,10 +14,10 @@
           <h2>连接知识与协作，驱动教学新可能</h2>
           <p class="login-description">以 PBL 为核心，打造融合教学、协作与智能的创新学习平台</p>
           <ul class="login-features" aria-label="平台能力">
-            <li><span class="login-feature__icon"><Reading /></span><span><strong>PBL 教学</strong><small>项目驱动学习</small></span></li>
-            <li><span class="login-feature__icon"><UserFilled /></span><span><strong>协同共创</strong><small>高效团队协作</small></span></li>
-            <li><span class="login-feature__icon"><FolderOpened /></span><span><strong>资源共享</strong><small>海量教学资源</small></span></li>
-            <li><span class="login-feature__icon"><MagicStick /></span><span><strong>智能助手</strong><small>AI 助力教学</small></span></li>
+            <li><span class="login-feature__icon"><img :src="featurePbl" alt="" /></span><span><strong>PBL 教学</strong><small>项目驱动学习</small></span></li>
+            <li><span class="login-feature__icon"><img :src="featureTeam" alt="" /></span><span><strong>协同共创</strong><small>高效团队协作</small></span></li>
+            <li><span class="login-feature__icon"><img :src="featureResource" alt="" /></span><span><strong>资源共享</strong><small>海量教学资源</small></span></li>
+            <li><span class="login-feature__icon"><img :src="featureAi" alt="" /></span><span><strong>智能助手</strong><small>AI 助力教学</small></span></li>
           </ul>
         </div>
         <img :src="heroImage" alt="未来科技教育平台" class="login-hero" />
@@ -87,9 +87,13 @@
 import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElAlert, ElButton, ElForm, ElFormItem, ElInput, ElMessage } from 'element-plus'
-import { FolderOpened, Lock, MagicStick, Reading, User, UserFilled } from '@element-plus/icons-vue'
+import { Lock, User } from '@element-plus/icons-vue'
 import heroImage from '@/assets/wise-collab-hero.png'
 import logoImage from '@/assets/wise-collab-logo.png'
+import featurePbl from '@/assets/login/feature-pbl.png'
+import featureTeam from '@/assets/login/feature-team.png'
+import featureResource from '@/assets/login/feature-resource.png'
+import featureAi from '@/assets/login/feature-ai.png'
 import '@/assets/fonts/ma-shan-zheng-slogan.css'
 import { useAuthStore } from '@/stores/auth'
 import { getErrorMessage } from '@/api/response'
