@@ -44,7 +44,7 @@
         <div class="result-line"><span>共找到 <strong>{{ filteredCourses.length }}</strong> 门课程</span><span v-if="termFilter !== 'all'">{{ termFilter }}</span></div>
         <div v-if="filteredCourses.length" class="course-grid">
           <article v-for="course in filteredCourses" :key="course.id" class="course-card" tabindex="0" @click="openCourse(course.id)" @keydown.enter="openCourse(course.id)">
-            <div class="course-cover" :class="`cover-${course.id % 4}`"></div>
+            <CourseCover :course="course" />
             <div class="course-body">
               <div class="course-title">
                 <h2>{{ course.name }}</h2>
@@ -73,6 +73,7 @@ import { useRouter } from 'vue-router'
 import { Calendar, Close, Loading, Reading, Search, User, WarningFilled } from '@element-plus/icons-vue'
 import { getAssignments, getCourses } from '@/api/student'
 import { getErrorMessage } from '@/api/response'
+import CourseCover from '@/components/CourseCover.vue'
 
 const router = useRouter()
 const courses = ref([])
@@ -337,14 +338,6 @@ onMounted(loadCourses)
   box-shadow: 0 13px 30px rgba(42, 90, 145, 0.12);
 }
 
-.course-cover {
-  height: 60px;
-  background: linear-gradient(135deg, #2e78d2, #65a7ed);
-}
-.cover-1 { background: linear-gradient(135deg, #6b59cf, #9a87e7); }
-.cover-2 { background: linear-gradient(135deg, #238e86, #5bc4b1); }
-.cover-3 { background: linear-gradient(135deg, #d37847, #efa271); }
-
 .course-body {
   padding: 18px;
 }
@@ -488,7 +481,6 @@ onMounted(loadCourses)
   }
   .course-grid { grid-template-columns: 1fr; }
   .courses-panel { padding: 16px; }
-  .course-cover { height: 52px; padding: 0 16px; }
 }
 
 @media (max-width: 420px) {

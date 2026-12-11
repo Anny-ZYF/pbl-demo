@@ -3,8 +3,11 @@
 -- Scope: structure only. Import into an empty database selected by the client.
 --
 -- NOTE: scoring_rule.formula_version still defaults to smoothstep-v1 here.
--- This is the pre-migration state expected by V7; Flyway V9 changes the
+-- This is the pre-migration state expected by V7; Flyway V10 changes the
 -- default to smoothstep-v2 and registers the current rule/model versions.
+-- V9 is the drop-empty-placeholder-classes migration and must be preserved.
+-- Flyway V11 adds the optional course.cover_image column. Do NOT add that column
+-- to this baseline script: an empty database must let Flyway apply V11 itself.
 
 SET NAMES utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 SET time_zone = '+08:00';

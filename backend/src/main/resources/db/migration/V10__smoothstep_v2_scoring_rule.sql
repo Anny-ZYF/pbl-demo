@@ -5,6 +5,11 @@
 -- v2 formula but recorded against v1 metadata, and the v1 model would fail the
 -- version/hash match and silently fall back to the rule result.
 --
+-- Version note: V9 is already used by V9__drop_empty_placeholder_classes.sql
+-- (cleanup of V5/V6 numeric placeholder classes), applied to existing databases
+-- on 2026-11-24. Reusing version 9 here causes a Flyway checksum mismatch and
+-- prevents the application from starting. Future scoring migrations start at 11.
+--
 -- Historical rows are preserved: scoring_run, scoring_input_snapshot,
 -- score_result and audit_event are only appended to, never rewritten. The old
 -- rule and model versions stay in the tables as RETIRED for historic runs.
@@ -156,7 +161,7 @@ SELECT 'SCORING_VERSION_MIGRATED', 'SYSTEM', NULL, 'SCORING_RULE', 'SMOOTHSTEP_S
        JSON_OBJECT('ruleVersion', 'smoothstep-v2',
                    'modelVersion', 'smoothstep-xgb-af556dfa87e6',
                    'modelSha256', 'af556dfa87e6ede34ee17c7bc8ff5e0be5728a4f896682d2dda384e5a5f2b295',
-                   'migration', 'V9__smoothstep_v2_scoring_rule.sql')
+                   'migration', 'V10__smoothstep_v2_scoring_rule.sql')
 WHERE NOT EXISTS (
     SELECT 1 FROM audit_event
     WHERE event_type = 'SCORING_VERSION_MIGRATED'

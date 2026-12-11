@@ -36,6 +36,13 @@ public class TeacherController {
                 .body(ApiResponse.created(service.createCourse(teacher, request)));
     }
 
+    @Operation(summary = "删除（归档）当前教师的课程：保留历史作业与成绩，课程从教师和学生列表移出")
+    @DeleteMapping("/courses/{courseId}")
+    public ApiResponse<Map<String, Object>> deleteCourse(@AuthenticationPrincipal UserPrincipal teacher,
+                                                          @PathVariable long courseId) {
+        return ApiResponse.ok(service.deleteCourse(teacher, courseId));
+    }
+
     @GetMapping("/courses/{courseId}/assignments")
     public ApiResponse<List<Map<String, Object>>> assignments(@AuthenticationPrincipal UserPrincipal teacher,
                                                               @PathVariable long courseId) {

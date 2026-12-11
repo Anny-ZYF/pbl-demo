@@ -1541,10 +1541,32 @@
               }
             }
           },
-          "400": {"description": "请求参数错误"},
+          "400": {"description": "请求参数错误（含课程封面格式或大小不合法）"},
           "401": {"description": "未认证"},
           "403": {"description": "无权限"},
-          "409": {"description": "课程代码已存在"}
+          "409": {"description": "课程代码生成连续撞号"}
+        }
+      }
+    },
+    "/api/v1/teacher/courses/{courseId}": {
+      "delete": {
+        "tags": ["Teacher"],
+        "summary": "删除（归档）当前教师的课程",
+        "description": "把课程 status 置为 ARCHIVED，并从教师课程列表、学生选课列表移出；作业、团队、提交、成绩与审计历史全部保留。写入 COURSE_ARCHIVED 审计事件。重复删除返回 409。",
+        "operationId": "deleteCourse",
+        "security": [{"bearerAuth": []}],
+        "parameters": [
+          {"name": "courseId", "in": "path", "required": true, "schema": {"type": "integer", "format": "int64"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "课程已归档",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ApiResponseMapStringObject"}}}
+          },
+          "401": {"description": "未认证"},
+          "403": {"description": "无权限"},
+          "404": {"description": "课程不存在或不属于当前教师"},
+          "409": {"description": "课程已删除，请刷新后重试"}
         }
       }
     },
@@ -3188,14 +3210,13 @@
       },
       "CourseCreateRequest": {
         "type": "object",
-        "required": ["name"],
+        "required": ["name", "term"],
+        "description": "课程代码由服务端生成 8 位并保证唯一：恰好 4 个大写字母与 4 个数字，位置随机打乱，不接受客户端传入；不接收起止日期。coverImage 是可选的压缩封面 data URL，未设置时课程卡片顶部显示课程名。",
         "properties": {
-          "code": {"type": "string", "maxLength": 50},
           "name": {"type": "string", "maxLength": 100},
-          "term": {"type": "string", "maxLength": 32},
+          "term": {"type": "string", "maxLength": 32, "example": "2026-2027第一学期"},
           "grade": {"type": "string", "maxLength": 4},
-          "beginDate": {"type": "string", "format": "date"},
-          "endDate": {"type": "string", "format": "date"}
+          "coverImage": {"type": "string", "maxLength": 400000, "description": "可选课程封面：jpeg/png/webp 的 base64 data URL，服务端校验魔数与大小；为空则不设置封面"}
         }
       },
       "CourseCreateResult": {
@@ -3203,7 +3224,9 @@
         "properties": {
           "id": {"type": "integer", "format": "int64"},
           "name": {"type": "string"},
-          "status": {"type": "string", "example": "ACTIVE"}
+          "status": {"type": "string", "example": "ACTIVE"},
+          "code": {"type": "string", "description": "服务端生成的 8 位课程代码：4 个大写字母与 4 个数字随机排列"},
+          "hasCover": {"type": "boolean", "description": "创建时是否附带课程封面"}
         }
       },
       "ApiResponseCourseCreateResult": {

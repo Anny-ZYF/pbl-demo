@@ -10,10 +10,14 @@
 --   * token_version starts at 0 for account and refresh-token invalidation;
 --   * the XGBoost model row is legacy paper-score-p4 VALIDATED metadata, not active;
 --   * this snapshot predates the smoothstep rules; import it only into an empty
---     database and then let Flyway V7 and V9 retire the old rule/model and
+--     database and then let Flyway V7 and V10 retire the old rule/model and
 --     register smoothstep-v2 / smoothstep-xgb-af556dfa87e6. Published
 --     score_result rows are intentionally unchanged;
 --   * accepted score changes are recorded append-only in score_revision.
+--
+--   * this snapshot has no course.cover_image column; Flyway V11 adds it on
+--     startup for optional course covers. Do not add the column here, otherwise
+--     the snapshot's positional INSERT statements and V11 would both break.
 --
 -- Existing deployments should apply the Flyway migration instead of importing
 -- this snapshot. Import this file only into an empty, explicitly selected database.

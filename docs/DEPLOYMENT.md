@@ -112,7 +112,10 @@ openssl rand -hex 32
 - `backend/database/groupwork_schema.sql` 是空库结构参考。
 - `backend/database/groupwork_seed.sql` 是可重复执行的规则/模型元数据参考，不含可登录管理员或部署模型。
 - `V8__account_logical_deletion.sql` 为教师/学生账号增加注销标记（`deleted_at`）并重建 `user_account_view`；账号删除是逻辑删除，历史教学数据不清理。部署或重启后端时由 Flyway 自动执行，新删除接口在这之后才可用。
-- `V9__smoothstep_v2_scoring_rule.sql` 登记 `smoothstep-v2` 规则与 `smoothstep-xgb-af556dfa87e6` 模型为 ACTIVE，退役 V7 登记的 v1 版本，并把仍指向 v1 的作业切到 v2。必须随使用 smootherstep-v2 公式的后端一起部署，否则新运行会按 v2 计算却关联 v1 元数据、模型因版本不匹配而回退。已发布的 `scoring_run`、快照、结果保留原规则版本；仅追加一条 `SCORING_VERSION_MIGRATED` 审计事件。
+- `V9__drop_empty_placeholder_classes.sql` 清理 V5 预置、V6 去重后残留的 1~30 号 0 人占位班级（仅删无学生、无小组引用的纯数字班名）。该脚本于 2026-11-24 在部分数据库执行过，但当时未签入仓库；现已按原文补回，**不得再修改其内容**，否则已有库会因 Flyway 校验和不匹配拒绝启动。
+- `V10__smoothstep_v2_scoring_rule.sql` 登记 `smoothstep-v2` 规则与 `smoothstep-xgb-af556dfa87e6` 模型为 ACTIVE，退役 V7 登记的 v1 版本，并把仍指向 v1 的作业切到 v2。必须随使用 smootherstep-v2 公式的后端一起部署，否则新运行会按 v2 计算却关联 v1 元数据、模型因版本不匹配而回退。已发布的 `scoring_run`、快照、结果保留原规则版本；仅追加一条 `SCORING_VERSION_MIGRATED` 审计事件。
+- `V11__course_cover_image.sql` 为 `course` 增加可空 `cover_image MEDIUMTEXT`，保存教师新建课程时可选的压缩封面图（data URL）。历史课程保持 `NULL`，前端回退显示课程名。不修改 `backend/database/` 三个基线/快照脚本的表结构，避免与 Flyway 重复加列，也不要改动已应用的 V9/V10 文件内容。
+- **版本号约束**：V9 已被"清理占位班级"占用，评分版本登记只能使用 V10 及以后；V11 已被课程封面占用，下一个评分迁移从 V12 开始。任何新迁移不得复用已应用版本，也不要用 `flyway repair` 或 `validate-on-migrate=false` 绕过校验——那会掩盖真实的版本冲突。
 - `backend/database/legacy_migration.sql` 是旧库迁移的可审查副本；正常应用部署仍以 classpath 中的 Flyway V2 为准。
 
 不要在同一数据库中混用“手工导入完整 SQL”和“让 Flyway 从头迁移”两条路径。
@@ -357,7 +360,7 @@ server {
 
 **`joblib` 基于 pickle 序列化，加载即反序列化执行代码。** 只部署仓库内、SHA-256 已登记的可信制品；绝不加载外部上传或来源不明的 `.joblib`，也不要用管理员接口登记任意路径的模型文件。
 
-对已有库执行 Flyway `V9__smoothstep_v2_scoring_rule.sql` 时，迁移会退役旧规则/模型，并自动登记、激活本仓库交付且哈希已校验的这一版本（`V7` 登记的是已退役的 v1 制品）；下面的手动流程用于部署**新制品**或做受控回滚，两者不要混用。
+对已有库执行 Flyway `V10__smoothstep_v2_scoring_rule.sql` 时，迁移会退役旧规则/模型，并自动登记、激活本仓库交付且哈希已校验的这一版本（`V7` 登记的是已退役的 v1 制品，`V9` 是清理占位班级、与评分无关）；下面的手动流程用于部署**新制品**或做受控回滚，两者不要混用。
 
 按以下顺序部署：
 
@@ -367,7 +370,7 @@ server {
 4. 原子切换 `ALGORITHM_MODEL_DIR` 指向新目录并重启算法服务。
 5. 调用 `/health` 和带内部 Token 的 `/v1/model`，确认实际加载的 `modelVersion` 与 `artifactSha256`。
 6. 通过管理员模型注册接口提交相同版本、`algorithm-service://artifacts/score-model.joblib`、哈希、中文特征、超参数和完整指标；前端注册表单已固定该契约。
-7. 注册达到阈值成为 `VALIDATED` 后再激活；`V9__smoothstep_v2_scoring_rule.sql` 已在升级时登记当前规则与模型版本并退役旧版本，无需手工插入。
+7. 注册达到阈值成为 `VALIDATED` 后再激活；`V10__smoothstep_v2_scoring_rule.sql` 已在升级时登记当前规则与模型版本并退役旧版本，无需手工插入。
 8. 用非生产作业做一轮模型、回退、边界分数（0/100）、偏差异常和教师复核冒烟，再用于正式课程。
 
 如果 Java 激活版本与 Python 返回的版本或 `artifactSha256` 不同，整批模型输出会被拒绝并回退规则分。所有分数输出都裁剪在 `0..100`。

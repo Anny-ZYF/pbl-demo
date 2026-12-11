@@ -15,7 +15,7 @@
 | 训练数据行数 | 8,484（`G` 步长 5） |
 | 参数 | `n_estimators=300, max_depth=6, learning_rate=0.1, random_state=42` |
 | Holdout RMSE / MAE / R² | 0.307950 / 0.207025 / 0.999887 |
-| 数据库版本登记 | `V9__smoothstep_v2_scoring_rule.sql`（登记 v2 规则与模型并退役 v1） |
+| 数据库版本登记 | `V10__smoothstep_v2_scoring_rule.sql`（登记 v2 规则与模型并退役 v1；`V9__drop_empty_placeholder_classes.sql` 为已占用的清理占位班级迁移） |
 
 ## 交付时间
 

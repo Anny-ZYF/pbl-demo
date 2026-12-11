@@ -12,8 +12,11 @@
 -- Existing pre-Flyway database: baseline at version 1, then apply V2 once.
 -- Do not rerun manually after a successful Flyway migration.
 -- This is a historical baseline: it creates the retired paper-mcqs-v1 rule
--- metadata. After it succeeds, Flyway V7 and V9 must run to switch the platform
+-- metadata. After it succeeds, Flyway V7 and V10 must run to switch the platform
 -- to smoothstep-v2 and register the current score-model.joblib artifact.
+-- Flyway V11 later adds the optional course.cover_image column; leave the course
+-- table here unchanged so the standalone baseline and Flyway stay equivalent.
+-- V9 is the drop-empty-placeholder-classes migration and must be preserved.
 
 -- Groupwork production core schema
 -- Target: MySQL 8.0.29+

@@ -48,7 +48,7 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 2. 对每个评价分支，团队成员工作量份额 `Q` 必须非负且总和为 1；不要校验成“每名学生跨分支总和为 1”。
 3. 个人贡献为 `C = QW^T`，同组贡献之和应为 1。
 4. 标准人数 `p` 为 1–4；实际人数 `r` 只作为团队事实保留在历史列中，**不参与新公式、模型特征或 HTTP 请求**。活跃评分链路不再写入 `actual_group_size`。
-5. 规则版本 `smoothstep-v2` 按 `算法包.py` 实现：`H(t)=10t³−15t⁴+6t⁵`、`a=1/p`；`x<=a` 时 `t=x/a, score=0.5G+0.5G·H(t)`；`x>a` 时 `t=(x−a)/(1−a), score=G+10·H(t)`；结果裁剪到 `[0,100]`。旧 `paper-mcqs-v1`（α 组规模系数、`sin` 基准分、`2/(p+2)` 阈值、`p=4` 仿射变换）与上一版 `smoothstep-v1`（`S(t)=3t²−2t³`、加分上限 20）均已退役，不得在新链路中复活。数据库版本由 `V9__smoothstep_v2_scoring_rule.sql` 登记。
+5. 规则版本 `smoothstep-v2` 按 `算法包.py` 实现：`H(t)=10t³−15t⁴+6t⁵`、`a=1/p`；`x<=a` 时 `t=x/a, score=0.5G+0.5G·H(t)`；`x>a` 时 `t=(x−a)/(1−a), score=G+10·H(t)`；结果裁剪到 `[0,100]`。旧 `paper-mcqs-v1`（α 组规模系数、`sin` 基准分、`2/(p+2)` 阈值、`p=4` 仿射变换）与上一版 `smoothstep-v1`（`S(t)=3t²−2t³`、加分上限 20）均已退役，不得在新链路中复活。数据库版本由 `V10__smoothstep_v2_scoring_rule.sql` 登记；`V9` 已被"清理占位班级"迁移占用且不得修改，新增评分迁移从 V11 起编号。
 6. 所有分数入口（团队作品分、规则分、模型分、建议分、教师复核最终分、申诉调整分）都必须限制在 **0–100**，公式与请求校验、DTO、服务层、数据库 CHECK 四处同时约束；贡献度与权重/份额为 0–1 比例。
 7. XGBoost 覆盖 `p=1..4`，不再有 `p=4` 门控，也不再产生 `rule_only` 模式。模型特征顺序固定为中文列名 `标准人数 / 个人贡献度 / 作业总分`（对应 `standardGroupSize / contribution / groupScore`），制品为 `score-model.joblib`（sklearn `joblib.dump`），不要用旧 `xgboost-model.json` 或 `paper-score-p4`。
 8. 模型失败、未激活、超时或版本/哈希不匹配时必须整批回退规则结果。模型分与规则分差值严格大于 2 分时标记异常；该模型拟合的是确定性规则网格，不是真实评分数据，不得声称模型做过真实课堂验证。

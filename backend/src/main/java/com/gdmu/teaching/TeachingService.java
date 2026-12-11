@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 @Service
@@ -22,6 +23,8 @@ public class TeachingService {
     private static final double EPSILON = 1e-6;
     /** 单次导入的学生上限，避免一次勾选过多班级造成超长事务。 */
     private static final int MAX_IMPORT_STUDENTS = 2000;
+    /** 课程代码撞号时的最大重试次数。 */
+    private static final int MAX_CODE_ATTEMPTS = 6;
     private final TeachingMapper mapper;
     private final AuditService auditService;
 
@@ -34,20 +37,49 @@ public class TeachingService {
         return mapper.teacherCourses(teacher.id());
     }
 
+    /** 课程代码由服务端生成：先查重再插入，并发撞号时重试有限次。 */
     @Transactional
     public Map<String, Object> createCourse(UserPrincipal teacher, CourseCreateRequest request) {
-        if (request.beginDate() != null && request.endDate() != null) {
-            require(!request.endDate().isBefore(request.beginDate()), HttpStatus.BAD_REQUEST, "课程结束日期不能早于开始日期");
+        // 封面写入前先校验类型、长度与图片魔数；审计只记有没有封面，不记图片内容。
+        String coverImage = CourseCover.requireValid(request.coverImage());
+        String code = null;
+        for (int attempt = 0; attempt < MAX_CODE_ATTEMPTS; attempt += 1) {
+            String candidate = CourseCodeGenerator.generate();
+            if (mapper.countCourseCode(candidate) != 0) {
+                continue;
+            }
+            try {
+                mapper.insertCourse(teacher.id(), request, candidate, coverImage);
+                code = candidate;
+                break;
+            } catch (DuplicateKeyException exception) {
+                // 与并发请求撞号，换一个代码重试
+            }
         }
-        try {
-            mapper.insertCourse(teacher.id(), request);
-        } catch (DuplicateKeyException exception) {
-            throw new BusinessException(HttpStatus.CONFLICT, "课程代码已存在，请更换后重试");
+        if (code == null) {
+            throw new BusinessException(HttpStatus.CONFLICT, "课程代码生成失败，请稍后重试");
         }
         long courseId = mapper.lastCourseId();
         auditService.record(teacher, "COURSE_CREATED", "COURSE", courseId,
-                Map.of("name", request.name(), "term", request.term() == null ? "" : request.term()));
-        return Map.of("id", courseId, "name", request.name(), "status", "ACTIVE");
+                Map.of("name", request.name(), "term", request.term(), "code", code,
+                        "hasCover", coverImage != null));
+        return Map.of("id", courseId, "name", request.name(), "status", "ACTIVE", "code", code,
+                "hasCover", coverImage != null);
+    }
+
+    /** 教师删除课程采用归档：历史作业、团队、提交、成绩与审计事件一行不动，仅从教师/学生视图移出。 */
+    @Transactional
+    public Map<String, Object> deleteCourse(UserPrincipal teacher, long courseId) {
+        require(mapper.ownsCourse(courseId, teacher.id()) == 1, HttpStatus.NOT_FOUND,
+                "课程不存在或不属于当前教师");
+        Map<String, Object> snapshot = mapper.courseForArchive(courseId, teacher.id());
+        int updated = mapper.archiveCourse(courseId, teacher.id());
+        require(updated == 1, HttpStatus.CONFLICT, "课程已删除，请刷新后重试");
+        String name = snapshot == null ? "" : Objects.toString(snapshot.get("name"), "");
+        String code = snapshot == null ? "" : Objects.toString(snapshot.get("code"), "");
+        auditService.record(teacher, "COURSE_ARCHIVED", "COURSE", courseId,
+                Map.of("name", name, "code", code, "mode", "ARCHIVE"));
+        return Map.of("id", courseId, "status", "ARCHIVED", "mode", "ARCHIVE");
     }
 
     public List<Map<String, Object>> teacherAssignments(UserPrincipal teacher, long courseId) {

@@ -23,16 +23,17 @@
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElIcon } from 'element-plus'
-import { DataAnalysis, Tickets, User } from '@element-plus/icons-vue'
+import { DataAnalysis, House, Tickets, User } from '@element-plus/icons-vue'
 
 const route = useRoute()
 const workspacePath = computed(() => route.params.courseId ? `/teacher/course/${route.params.courseId}/workspace` : '/teacher/courses')
 </script>
 
 <style scoped>
-.teacher-navigation { display: grid; gap: 7px; padding: 22px 10px; }
-.teacher-navigation__item { display: flex; width: 100%; min-height: 46px; align-items: center; gap: 11px; padding: 0 14px; border: 0; border-radius: 3px; color: rgba(255,255,255,.9); background: transparent; font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
-.teacher-navigation__item:hover { color: #fff; background: rgba(53,103,152,.82); }
-.teacher-navigation__item.router-link-active { color: #fff; background: #356798; box-shadow: inset 3px 0 #74c69d; }
-.teacher-navigation__item span { flex: 1; }
+.teacher-navigation{display:grid;gap:7px;padding:18px 13px}
+.teacher-navigation__item{display:flex;width:100%;height:46px;align-items:center;gap:12px;padding:0 14px;border:0;border-radius:10px;color:#64748b;background:transparent;text-decoration:none;transition:background .2s,color .2s,transform .2s}
+.teacher-navigation__item:hover{color:#2563eb;background:#f1f6ff;transform:translateX(2px)}
+.teacher-navigation__item.router-link-active{color:#2563eb;background:#eaf2ff;font-weight:600}
+.teacher-navigation__item span{flex:1}
+.teacher-navigation__item .el-icon{font-size:18px}
 </style>

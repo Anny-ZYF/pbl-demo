@@ -10,23 +10,39 @@ import java.util.Optional;
 @Mapper
 public interface TeachingMapper {
     @Insert("""
-            INSERT INTO course(code,name,teacher_id,term,grade,begin_date,end_date,status,create_time,update_time)
-            VALUES(#{r.code},#{r.name},#{teacherId},#{r.term},#{r.grade},#{r.beginDate},#{r.endDate},'ACTIVE',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
+            INSERT INTO course(code,name,teacher_id,term,grade,cover_image,status,create_time,update_time)
+            VALUES(#{code},#{r.name},#{teacherId},#{r.term},#{r.grade},#{coverImage},
+                   'ACTIVE',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
             """)
-    int insertCourse(@Param("teacherId") long teacherId, @Param("r") CourseCreateRequest request);
+    int insertCourse(@Param("teacherId") long teacherId, @Param("r") CourseCreateRequest request,
+                     @Param("code") String code, @Param("coverImage") String coverImage);
+
+    @Select("SELECT COUNT(*) FROM course WHERE code=#{code}")
+    int countCourseCode(@Param("code") String code);
 
     @Select("SELECT LAST_INSERT_ID()")
     long lastCourseId();
 
     @Select("""
-            SELECT c.id,c.code,c.name,c.term,c.grade,c.status,c.begin_date AS beginDate,c.end_date AS endDate,
+            SELECT c.id,c.code,c.name,c.term,c.grade,c.status,c.cover_image AS coverImage,
+                   c.begin_date AS beginDate,c.end_date AS endDate,
                    (SELECT COUNT(*) FROM student_course sc WHERE sc.course_id=c.id AND sc.status='ACTIVE') AS studentCount
-            FROM course c WHERE c.teacher_id=#{teacherId} ORDER BY c.id DESC
+            FROM course c WHERE c.teacher_id=#{teacherId} AND c.status<>'ARCHIVED' ORDER BY c.id DESC
             """)
     List<Map<String, Object>> teacherCourses(long teacherId);
 
     @Select("SELECT COUNT(*) FROM course WHERE id=#{courseId} AND teacher_id=#{teacherId}")
     int ownsCourse(@Param("courseId") long courseId, @Param("teacherId") long teacherId);
+
+    /** 删除课程使用归档：保留作业、团队、提交、成绩与审计历史，只把课程移出教师/学生列表。 */
+    @Select("SELECT id,code,name,status FROM course WHERE id=#{courseId} AND teacher_id=#{teacherId}")
+    Map<String, Object> courseForArchive(@Param("courseId") long courseId, @Param("teacherId") long teacherId);
+
+    @Update("""
+            UPDATE course SET status='ARCHIVED',update_time=CURRENT_TIMESTAMP(3)
+            WHERE id=#{courseId} AND teacher_id=#{teacherId} AND status<>'ARCHIVED'
+            """)
+    int archiveCourse(@Param("courseId") long courseId, @Param("teacherId") long teacherId);
 
     @Select("""
             SELECT a.id,a.title,a.description,a.deadline,a.status,a.published_at AS publishedAt,a.total_score AS totalScore,
@@ -425,7 +441,8 @@ public interface TeachingMapper {
                                                             @Param("teacherId") long teacherId);
 
     @Select("""
-            SELECT c.id,c.code,c.name,c.term,c.grade,c.begin_date AS beginDate,c.end_date AS endDate,t.name AS teacherName
+            SELECT c.id,c.code,c.name,c.term,c.grade,c.cover_image AS coverImage,
+                   c.begin_date AS beginDate,c.end_date AS endDate,t.name AS teacherName
             FROM student_course sc JOIN course c ON c.id=sc.course_id JOIN teacher_users t ON t.id=c.teacher_id
             WHERE sc.student_id=#{studentId} AND sc.status='ACTIVE' AND c.status='ACTIVE' ORDER BY c.id DESC
             """)

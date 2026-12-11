@@ -368,8 +368,9 @@ Authorization: Bearer <accessToken>
 
 | 方法与路径 | 请求 | 成功 `data` | HTTP |
 |---|---|---|---|
-| `GET /teacher/courses` | 无 | 课程数组 | 200 |
-| `POST /teacher/courses` | `CourseCreateRequest` | `{id,name,status:"ACTIVE"}` | **201** |
+| `GET /teacher/courses` | 无 | 课程数组（含可选 `coverImage`） | 200 |
+| `POST /teacher/courses` | `CourseCreateRequest` | `{id,name,status:"ACTIVE",code,hasCover}` | **201** |
+| `DELETE /teacher/courses/{courseId}` | 无 | `{id,status:"ARCHIVED",mode:"ARCHIVE"}` | 200 |
 | `GET /teacher/courses/{courseId}/assignments` | 无 | 作业数组 | 200 |
 | `GET /teacher/courses/{courseId}/students` | `assignmentId?` | 课程学生候选数组 | 200 |
 | `GET /teacher/courses/{courseId}/classes` | `keyword?` | 系统班级库数组 | 200 |
@@ -387,9 +388,13 @@ Authorization: Bearer <accessToken>
 | `POST /teacher/assignments/{assignmentId}/groups` | `GroupCreateRequest` | `{id,memberCount,status:"CONFIRMED"}` | **201** |
 | `GET /teacher/assignments/{assignmentId}/submissions` | 无 | 提交数组 | 200 |
 
-教师课程项：`id`、`code`、`name`、`term`、`grade`、`status`、`beginDate`、`endDate`、`studentCount`。
+教师课程项：`id`、`code`、`name`、`term`、`grade`、`status`、`beginDate`、`endDate`、`studentCount`、`coverImage`。`coverImage` 是可选的课程封面 data URL，历史课程为 `null`，此时前端卡片顶部显示课程名而不是静态 "PBL" 图案。教师端与学生端课程卡片、学生端课程详情页顶部共用同一个封面展示组件，宽高比固定为 2:1（与前端裁剪输出 960×480 一致）；详情页封面最大 300×150，图片加载失败时回退显示课程名。
 
-`CourseCreateRequest`：`name` 必填；`code`、`term`、`grade`、`beginDate`、`endDate` 可选。课程代码必须唯一，结束日期不能早于开始日期。
+`CourseCreateRequest`：`name`、`term` 必填，`grade`、`coverImage` 可选；`term` 由教师端学期下拉提供，格式如 `2026-2027第一学期`。课程代码由服务端生成 8 位并保证唯一：恰好 4 个大写字母与 4 个数字，位置随机打乱（例如 `A7K2M9D4`），不接受请求体传入；接口不接收 `beginDate`/`endDate`，新建课程的起止日期为空。
+
+`coverImage` 是教师端在浏览器里裁剪并压缩后的图片 data URL：选图后弹出固定 2:1 的拖拽选区（可拖动、可用滑块调整大小），裁剪结果统一输出 960×480 的 JPEG；也可跳过裁剪直接使用完整图片，仍按最长边等比压缩。后端接口不变，只接受 `data:image/jpeg;base64,`、`data:image/png;base64,`、`data:image/webp;base64,` 三种前缀；长度不超过 400000 字符、解码后不超过 300KB，服务端另校验 base64 字符与文件魔数，不接受 SVG/外链/任意文本。不传或传空白表示不设置封面。封面随 `course` 行保存（Flyway V11 的 `cover_image`），不走 `/api/v1/files`：该接口要求 JWT 且返回附件下载头，普通 `<img>` 无法引用。非法封面返回 **400**，且不会插入课程或写审计事件。创建成功后 `data.code` 返回生成的代码，`data.hasCover` 表示是否附带封面；审计 `COURSE_CREATED` 只记录 `hasCover`，不写入图片内容；连续撞号无法生成时返回 409。
+
+`DELETE /teacher/courses/{courseId}` 是**归档式删除**：先按 `UserPrincipal` 校验课程归属，再把 `course.status` 置为 `ARCHIVED`（`UPDATE ... WHERE id=? AND teacher_id=? AND status<>'ARCHIVED'`），不物理删除任何行。教师课程列表与学生选课列表都排除 `ARCHIVED`，因此删除后两端都不再显示；课程下的作业、团队、提交、评分快照与成绩历史原地保留，管理员「教学数据」仍可按状态查到归档课程。成功返回 `{id,status:"ARCHIVED",mode:"ARCHIVE"}` 并写 `COURSE_ARCHIVED` 审计事件；课程不存在或不属于当前教师返回 404，重复删除（已是 `ARCHIVED`）返回 409。界面暂不提供恢复入口，需要恢复时由管理员按数据治理流程处理。
 
 教师作业项：`id`、`title`、`description`、`deadline`、`status`、`publishedAt`、`totalScore`、`standardGroupSize`、`createdAt`、`groupCount`、`submissionCount`、`submittedGroupCount`、`pendingReviewCount`。列表排除 `ARCHIVED`（已删除）作业。`submissionCount` 是累计提交次数（含同一团队历次重交），只用于展示份数；`submittedGroupCount` 是存在当前有效提交（`is_latest=1`）的团队数，`pendingReviewCount` 是其中 `teacher_score` 为空的团队数。提交进度与待批改指标一律使用后两者，避免把重交次数算成已提交团队数。
 
@@ -604,7 +609,7 @@ Authorization: Bearer <accessToken>
 | `DELETE /student/assignments/{assignmentId}/attachments/{attachmentId}` | 无 | `null` | 200 |
 | `POST /student/assignments/{assignmentId}/submission` | `StudentSubmissionRequest` | `null` | 200 |
 
-课程项：`id`、`code`、`name`、`term`、`grade`、`beginDate`、`endDate`、`teacherName`。
+课程项：`id`、`code`、`name`、`term`、`grade`、`beginDate`、`endDate`、`teacherName`、`coverImage`。`coverImage` 与教师课程项同源，是可选的课程封面 data URL；历史课程为 `null`，此时学生端「我的课程」卡片顶部显示课程名。`GET /student/courses` 仍只返回本人 `ACTIVE` 选课且 `status='ACTIVE'` 的课程。`GET /student/courses` 在运行时 springdoc 中返回通用 `ApiResponseListMapStringObject`，字段明细以本文档为准。
 
 作业项：`id`、`title`、`description`、`deadline`、`status`、`totalScore`、`standardGroupSize`、`teamFormation`、`submitted`、`scorePublished`。只返回学生有效选课中已发布/结束态作业。`teamFormation` 为兼容旧客户端保留，**恒为 `false`**：系统已取消「发布后 2 天组队期」，不再有独立的组队阶段。
 
